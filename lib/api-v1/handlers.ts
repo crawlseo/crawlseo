@@ -8,7 +8,7 @@ import { getDailyTraffic, getSitePeriodMetrics, getTopKeywords, getTopPages } fr
 import { getAllOpportunities } from "@/lib/seo-opportunities";
 import { gscDate } from "@/lib/google/gsc-date";
 import { ReauthRequiredError } from "@/lib/google/google-auth";
-import { inspectUrl, UrlInspectionError } from "@/lib/google/url-inspection-client";
+import { inspectUrl, propertyCovers, UrlInspectionError } from "@/lib/google/url-inspection-client";
 import { ApiError, enumParam, intParam, periodParam } from "./params";
 
 /*
@@ -289,29 +289,6 @@ export async function savedKeywords(site: Site, params: URLSearchParams) {
       ...(byQuery.get(s.query) ?? { clicks: null, impressions: null, position: null, ctr: null }),
     })),
   };
-}
-
-/**
- * Whether a Search Console property covers the URL: an sc-domain: property
- * covers its host and every subdomain, on http and https; a URL-prefix
- * property covers the URLs under it, compared in the same normalised form
- * (lower-case host, punycode, no default port). A prefix stored without its
- * trailing slash still ends at a path boundary: https://a.example/blog covers
- * /blog, /blog/x and /blog?x, not https://a.example.org/ or /blogger.
- */
-function propertyCovers(property: string, url: URL): boolean {
-  if (property.startsWith("sc-domain:")) {
-    const domain = property.slice("sc-domain:".length).toLowerCase();
-    return url.hostname === domain || url.hostname.endsWith(`.${domain}`);
-  }
-  let base: string;
-  try {
-    base = new URL(property).href;
-  } catch {
-    return false;
-  }
-  if (!url.href.startsWith(base)) return false;
-  return base.endsWith("/") || /^([/?#]|$)/.test(url.href.slice(base.length));
 }
 
 /**
