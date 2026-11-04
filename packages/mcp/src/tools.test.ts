@@ -84,6 +84,8 @@ const CALLS: [string, Record<string, unknown>, RegExp][] = [
   ["get_bing_pages", { siteId: "site-a" }, /https:\/\/quilltab\.app\/\s+\| 3/],
   ["get_saved_keywords", { siteId: "site-a" }, /2 saved keywords[\s\S]*1 had no Search Console data[\s\S]*never seen query\s+\| -[\s\S]*launch target[\s\S]*quilltab notes\s+\| \d/],
   ["inspect_url", { siteId: "site-a", url: "https://quilltab.app/notes" }, /of https:\/\/quilltab\.app\/notes[\s\S]*Verdict: PASS  \|  Coverage: Submitted and indexed[\s\S]*Last crawl: 2026-11-01 08:30 UTC/],
+  ["get_index_status", { siteId: "site-a" }, /Indexed: 1  \|  Not indexed: 1  \|  Unknown: 1[\s\S]*quilltab\.app\/notes\s+\| not indexed\s+\| Crawled - currently not indexed[\s\S]*differs[\s\S]*Recent changes \(1\)[\s\S]*indexed \(Submitted and indexed\) -> not indexed \(Crawled - currently not indexed\)/],
+  ["get_index_status", { siteId: "site-a", state: "unknown" }, /Unknown: 1[\s\S]*quilltab\.app\/odd\s+\| unknown/],
 ];
 
 describe("MCP tools", () => {
@@ -115,6 +117,22 @@ describe("MCP tools", () => {
     expect(methods.length).toBeGreaterThanOrEqual(CALLS.length);
     expect(new Set(methods)).toEqual(new Set(["GET"]));
     expect(await snapshotUserData(db)).toBe(before);
+    await client.close();
+  });
+
+  it("get_index_status reads stored results and never asks Google", async () => {
+    const google = vi.fn(async () => Response.json(GOOGLE));
+    vi.stubGlobal("fetch", google);
+    const client = await connect(f.keyA);
+    const { tools } = await client.listTools();
+    const tool = tools.find((t) => t.name === "get_index_status")!;
+    expect(tool.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+    expect(tool.description).toMatch(/stored/);
+    expect(tool.description).toMatch(/inspect_url/);
+    const only = await call(client, "get_index_status", { siteId: "site-a", state: "indexed" });
+    expect(only.text).toMatch(/quilltab\.app\/\s+\| indexed/);
+    expect(only.text).not.toMatch(/notes\s+\| not indexed/);
+    expect(google).not.toHaveBeenCalled();
     await client.close();
   });
 

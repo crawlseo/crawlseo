@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCrawlIssues, formatUrlInspection } from "./formatters";
+import { formatCrawlIssues, formatIndexStatus, formatUrlInspection } from "./formatters";
 
 const crawl = {
   id: "c1",
@@ -90,5 +90,57 @@ describe("formatUrlInspection", () => {
     expect(out).toContain("Sitemaps: none");
     expect(out).not.toContain("WARNING");
     expect(out).not.toContain("Search Console:");
+  });
+});
+
+describe("formatIndexStatus", () => {
+  const row = {
+    url: "https://example.com/post",
+    verdict: "PASS",
+    coverageState: "Submitted and indexed",
+    lastCrawlTime: "2026-11-01T08:30:12Z",
+    googleCanonical: "https://example.com/post",
+    userCanonical: "https://example.com/post",
+    inspectedAt: "2026-11-03T04:00:00.000Z",
+    stateSince: "2026-10-01T04:00:00.000Z",
+  };
+  const status = { counts: { indexed: 1, notIndexed: 1, unknown: 1 }, lastInspectedAt: row.inspectedAt, rows: [row], changes: [] };
+
+  it("says it reads stored results, with the counts and a row per page", () => {
+    const out = formatIndexStatus(status);
+    expect(out).toContain("as stored by the scheduled check (last inspection 2026-11-03 04:00 UTC). inspect_url is the live check.");
+    expect(out).toContain("Indexed: 1  |  Not indexed: 1  |  Unknown: 1");
+    expect(out).toMatch(/example\.com\/post\s+\| indexed\s+\| Submitted and indexed\s+\| 2026-11-01\s+\| -\s+\| 2026-10-01/);
+    expect(out).not.toContain("Recent changes");
+  });
+
+  it("flags a canonical Google chose differently, reads no verdict as unknown and a page Google never crawled as never", () => {
+    const out = formatIndexStatus({
+      ...status,
+      rows: [
+        { ...row, verdict: "NEUTRAL", coverageState: "Duplicate without user-selected canonical", googleCanonical: "https://example.com/other" },
+        { ...row, url: "https://example.com/odd", verdict: null, coverageState: null, lastCrawlTime: null, googleCanonical: null, userCanonical: null },
+      ],
+    });
+    expect(out).toMatch(/not indexed\s+\| Duplicate without user-selected canonical\s+\| 2026-11-01\s+\| differs/);
+    expect(out).toMatch(/odd\s+\| unknown\s+\| -\s+\| never/);
+  });
+
+  it("lists the changes, a first unknown state included", () => {
+    const out = formatIndexStatus({
+      ...status,
+      changes: [
+        { url: row.url, fromVerdict: "PASS", fromCoverageState: "Submitted and indexed", toVerdict: "NEUTRAL", toCoverageState: "Crawled - currently not indexed", observedAt: "2026-11-02T04:00:00.000Z" },
+        { url: "https://example.com/odd", fromVerdict: null, fromCoverageState: null, toVerdict: "PASS", toCoverageState: "Submitted and indexed", observedAt: "2026-10-30T04:00:00.000Z" },
+      ],
+    });
+    expect(out).toContain("Recent changes (2):");
+    expect(out).toContain("2026-11-02  https://example.com/post  indexed (Submitted and indexed) -> not indexed (Crawled - currently not indexed)");
+    expect(out).toContain("2026-10-30  https://example.com/odd  unknown -> indexed (Submitted and indexed)");
+  });
+
+  it("explains an empty store, and an empty state filter", () => {
+    expect(formatIndexStatus({ counts: { indexed: 0, notIndexed: 0, unknown: 0 }, lastInspectedAt: null, rows: [], changes: [] })).toMatch(/^No index status stored for this site yet/);
+    expect(formatIndexStatus({ ...status, rows: [] })).toContain("No URLs in this state.");
   });
 });

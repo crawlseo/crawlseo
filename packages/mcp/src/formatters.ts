@@ -405,3 +405,53 @@ export function formatUrlInspection(r: UrlInspection): string {
   if (r.inspectionResultLink) lines.push(`Search Console: ${r.inspectionResultLink}`);
   return lines.join("\n");
 }
+
+type IndexStatusRow = {
+  url: string;
+  verdict: string | null;
+  coverageState: string | null;
+  lastCrawlTime: string | null;
+  googleCanonical: string | null;
+  userCanonical: string | null;
+  inspectedAt: string;
+  stateSince: string;
+};
+
+type IndexStatus = {
+  counts: { indexed: number; notIndexed: number; unknown: number };
+  lastInspectedAt: string | null;
+  rows: IndexStatusRow[];
+  changes: { url: string; fromVerdict: string | null; fromCoverageState: string | null; toVerdict: string | null; toCoverageState: string | null; observedAt: string }[];
+};
+
+const indexState = (verdict: string | null) => (verdict === null ? "unknown" : verdict === "PASS" ? "indexed" : "not indexed");
+const clip = (s: string) => (s.length > 60 ? s.slice(0, 57) + "..." : s);
+
+export function formatIndexStatus(r: IndexStatus): string {
+  const { indexed, notIndexed, unknown } = r.counts;
+  if (!r.lastInspectedAt) {
+    return "No index status stored for this site yet. The scheduled check needs a Search Console property and a finished crawl; inspect_url checks one page live.";
+  }
+
+  const headers = ["URL", "State", "Reason", "Last crawl", "Canonical", "In this state since"];
+  const rows = r.rows.map((u) => [
+    clip(u.url),
+    indexState(u.verdict),
+    u.coverageState ?? "-",
+    u.lastCrawlTime ? minute(u.lastCrawlTime).slice(0, 10) : "never",
+    u.googleCanonical && u.userCanonical && u.googleCanonical !== u.userCanonical ? "differs" : "-",
+    u.stateSince.slice(0, 10),
+  ]);
+  const lines = [
+    `Google index status, as stored by the scheduled check (last inspection ${minute(r.lastInspectedAt)} UTC). inspect_url is the live check.`,
+    `Indexed: ${num(indexed)}  |  Not indexed: ${num(notIndexed)}  |  Unknown: ${num(unknown)}`,
+    "",
+    r.rows.length ? formatTable(headers, rows) : "No URLs in this state.",
+  ];
+  if (r.changes.length) {
+    const change = (c: IndexStatus["changes"][number]) =>
+      `${c.observedAt.slice(0, 10)}  ${clip(c.url)}  ${c.fromVerdict ? `${indexState(c.fromVerdict)} (${c.fromCoverageState ?? "-"})` : "unknown"} -> ${indexState(c.toVerdict)} (${c.toCoverageState ?? "-"})`;
+    lines.push("", `Recent changes (${r.changes.length}):`, ...r.changes.map(change));
+  }
+  return lines.join("\n");
+}
