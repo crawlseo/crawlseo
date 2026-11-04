@@ -808,6 +808,17 @@ function parseSitemapLocs(xml: string): string[] {
   return [...xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)].map((m) => m[1].trim());
 }
 
+const XML_ENTITIES: Record<string, string> = { amp: "&", apos: "'", quot: '"', lt: "<", gt: ">" };
+
+/** A sitemap URL as the site means it: XML's named and numeric entities decoded. */
+function decodeXmlEntities(loc: string): string {
+  return loc.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|apos|quot|lt|gt));/gi, (whole, dec, hex, name) => {
+    if (name) return XML_ENTITIES[name.toLowerCase()];
+    const code = dec ? Number(dec) : parseInt(hex, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+}
+
 /** Most sitemap URLs kept per site for the index status check. */
 const MAX_KEPT_SITEMAP_URLS = 10_000;
 
@@ -1616,18 +1627,20 @@ async function executeCrawl(
   // Count only the issues a user sees: not the summary or content score rows.
   const finalIssues = await countVisibleIssues(db, crawlId);
 
-  // For the index status check. A crawl that read no sitemap keeps the list from before.
-  const keptSitemapUrls = [
-    ...new Set(
-      exactSitemapUrls.map((u) => u.replaceAll("&amp;", "&")).filter((u) => isHttpUrl(u) && sameHost(u, seedUrl))
-    ),
-  ].slice(0, MAX_KEPT_SITEMAP_URLS);
+  // For the index status check. A crawl that read no sitemap keeps the list
+  // from before, and a list that cannot be stored must not fail the crawl.
+  const keptSitemapUrls = [...new Set(exactSitemapUrls.map(decodeXmlEntities).filter((u) => isHttpUrl(u) && sameHost(u, seedUrl) && !/[\u0000-\u001f]/.test(u)))].slice(
+    0,
+    MAX_KEPT_SITEMAP_URLS
+  );
   if (keptSitemapUrls.length > 0) {
-    await db.siteSitemap.upsert({
-      where: { siteId },
-      create: { siteId, urls: keptSitemapUrls, readAt: new Date() },
-      update: { urls: keptSitemapUrls, readAt: new Date() },
-    });
+    await db.siteSitemap
+      .upsert({
+        where: { siteId },
+        create: { siteId, urls: keptSitemapUrls, readAt: new Date() },
+        update: { urls: keptSitemapUrls, readAt: new Date() },
+      })
+      .catch((err) => console.error(`[crawler] could not keep the sitemap URLs of site ${siteId}:`, err));
   }
 
   await db.crawl.update({

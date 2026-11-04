@@ -143,6 +143,31 @@ describe("sitemap URLs kept for the index status check", () => {
     );
   }
 
+  it("a URL with a control character is left out", async () => {
+    stubWithSitemap("<urlset><url><loc>https://quilltab.app/a\u0000b/</loc></url><url><loc>https://quilltab.app/ok/</loc></url></urlset>");
+    const result = await runSiteCrawl("s1", "quilltab.app", 50);
+    expect((await db.crawl.findUniqueOrThrow({ where: { id: result.crawlId } })).status).toBe("COMPLETED");
+    expect((await db.siteSitemap.findUniqueOrThrow({ where: { siteId: "s1" } })).urls).toEqual(["https://quilltab.app/ok/"]);
+  });
+
+  it("a list that cannot be stored does not fail the crawl", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const upsert = vi.spyOn(db.siteSitemap, "upsert").mockRejectedValueOnce(new Error("refused") as never);
+    stubWithSitemap("<urlset><url><loc>https://quilltab.app/new/</loc></url></urlset>");
+    const result = await runSiteCrawl("s1", "quilltab.app", 50);
+    expect(upsert).toHaveBeenCalled();
+    expect((await db.crawl.findUniqueOrThrow({ where: { id: result.crawlId } })).status).toBe("COMPLETED");
+    vi.restoreAllMocks();
+  });
+
+  it("decodes numeric and named entities in a loc, and ignores an image's loc", async () => {
+    stubWithSitemap(
+      '<urlset xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"><url><loc>https://quilltab.app/?a=1&#38;b=2</loc><image:image><image:loc>https://quilltab.app/x.png</image:loc></image:image></url><url><loc>https://quilltab.app/c/?d=1&amp;e=2</loc></url></urlset>'
+    );
+    await runSiteCrawl("s1", "quilltab.app", 50);
+    expect((await db.siteSitemap.findUniqueOrThrow({ where: { siteId: "s1" } })).urls).toEqual(["https://quilltab.app/?a=1&b=2", "https://quilltab.app/c/?d=1&e=2"]);
+  });
+
   it("keeps them as written, not as the crawler normalises them, and survives a crawl with no sitemap", async () => {
     stubWithSitemap(
       "<urlset><url><loc>https://quilltab.app/blog/</loc></url><url><loc> https://quilltab.app/a?x=1&amp;y=2 </loc></url><url><loc>https://quilltab.example/out</loc></url></urlset>"
