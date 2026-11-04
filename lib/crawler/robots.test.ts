@@ -35,6 +35,7 @@ vi.mock("@/lib/db", () => ({
       },
     },
     auditLink: { createMany: async () => ({ count: 0 }) },
+    siteSitemap: { upsert: async () => ({}) },
     crawlIssue: {
       createMany: async ({ data }: { data: typeof store.issues }) => {
         store.issues.push(...data);

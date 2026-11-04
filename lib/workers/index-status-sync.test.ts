@@ -41,7 +41,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await db.indexStatusChange.deleteMany();
   await db.indexStatus.deleteMany();
-  await db.crawl.deleteMany();
+  await db.siteSitemap.deleteMany();
   vi.spyOn(console, "error").mockImplementation(() => {});
   stubGoogle({});
 });
@@ -69,19 +69,15 @@ function stubGoogle(answers: Record<string, Answer>) {
   );
 }
 
-type Page = { path: string; statusCode?: number; indexable?: boolean; redirectUrl?: string; host?: string };
+type Page = { path: string; host?: string };
 
-async function crawl(pages: Page[], opts: { id?: string; status?: "COMPLETED" | "FAILED"; startedAt?: Date } = {}) {
-  const id = opts.id ?? "c1";
-  await db.crawl.create({ data: { id, siteId: "s1", status: opts.status ?? "COMPLETED", startedAt: opts.startedAt ?? ago(DAY) } });
-  await db.auditPage.createMany({
-    data: pages.map((p) => ({
-      crawlId: id,
-      url: p.host ? `https://${p.host}/${p.path}` : url(p.path),
-      statusCode: p.statusCode ?? 200,
-      indexable: p.indexable ?? true,
-      redirectUrl: p.redirectUrl ?? null,
-    })),
+/** The site's sitemap URLs, as a crawl keeps them. */
+async function crawl(pages: Page[]) {
+  const urls = pages.map((p) => (p.host ? `https://${p.host}/${p.path}` : url(p.path)));
+  await db.siteSitemap.upsert({
+    where: { siteId: "s1" },
+    create: { siteId: "s1", urls, readAt: ago(DAY) },
+    update: { urls },
   });
 }
 
@@ -198,43 +194,27 @@ describe("which URLs", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("with no sitemap yet it says so and asks Google nothing", async () => {
+    expect(await run()).toEqual({ inspected: 0, reason: "no sitemap yet" });
+    expect(asked).toEqual([]);
+  });
+
+  it("asks about the URL exactly as the sitemap writes it", async () => {
+    await crawl([{ path: "blog/" }]);
+    await run();
+    expect(asked).toEqual([url("blog/")]);
+  });
+
   it("only URLs the property covers", async () => {
     await crawl([{ path: "a" }, { path: "b", host: "blog.quilltab.app" }, { path: "c", host: "quilltab.example" }]);
     await run();
-    expect(asked).toEqual(["https://blog.quilltab.app/b", url("a")]);
+    expect(asked).toEqual([url("a"), "https://blog.quilltab.app/b"]);
 
     await db.indexStatus.deleteMany();
     await syncIndexStatus(db, { ...SITE, gscProperty: "https://quilltab.app/" }, new AbortController().signal);
     expect(asked.slice(2)).toEqual([url("a")]);
   });
 
-  it("skips noindex, non-200 and redirecting pages", async () => {
-    await crawl([
-      { path: "ok" },
-      { path: "noindex", indexable: false },
-      { path: "missing", statusCode: 404 },
-      { path: "moved", statusCode: 200, redirectUrl: url("ok") },
-      { path: "redirect", statusCode: 301 },
-    ]);
-    await run();
-    expect(asked).toEqual([url("ok")]);
-  });
-
-  it("reads the latest finished, successful crawl and ignores a failed one", async () => {
-    await crawl([{ path: "old" }], { id: "c1", startedAt: ago(10 * DAY) });
-    await crawl([{ path: "failed" }], { id: "c2", status: "FAILED", startedAt: ago(1 * DAY) });
-    await run();
-    expect(asked).toEqual([url("old")]);
-    await crawl([{ path: "new" }], { id: "c3", startedAt: ago(2 * DAY) });
-    await run();
-    expect(asked.slice(1)).toEqual([url("new")]);
-  });
-
-  it("with no successful crawl it says so and asks Google nothing", async () => {
-    await crawl([{ path: "a" }], { status: "FAILED" });
-    expect(await run()).toEqual({ inspected: 0, reason: "no crawl yet" });
-    expect(asked).toEqual([]);
-  });
 });
 
 describe("errors", () => {
@@ -369,7 +349,7 @@ describe("errors", () => {
 });
 
 describe("cleanup", () => {
-  it("deletes rows of URLs out of the crawl once 30 days old, keeps newer ones, the crawl's own and every change row", async () => {
+  it("deletes rows of URLs out of the sitemap once 30 days old, keeps newer ones, the sitemap's own and every change row", async () => {
     await crawl([{ path: "now" }]);
     await seed("gone-old", { verdict: "FAIL", coverageState: "Not found (404)", inspectedAt: ago(31 * DAY) });
     await seed("gone-recent", { verdict: "FAIL", coverageState: "Not found (404)", inspectedAt: ago(29 * DAY) });
@@ -382,8 +362,8 @@ describe("cleanup", () => {
     expect(await db.indexStatusChange.count()).toBe(1);
   });
 
-  it("an indexed page that left the crawl is still asked about, so its drop is seen; then it stops", async () => {
-    await crawl([{ path: "now" }, { path: "gone", statusCode: 404 }]);
+  it("an indexed page that left the sitemap is still asked about, so its drop is seen; then it stops", async () => {
+    await crawl([{ path: "now" }]);
     await seed("gone", { inspectedAt: ago(2 * DAY) });
     stubGoogle({ [url("gone")]: { verdict: "FAIL", coverageState: "Not found (404)" } });
     await run();
@@ -397,7 +377,7 @@ describe("cleanup", () => {
     expect(asked).not.toContain(url("gone"));
   });
 
-  it("an indexed page that left the crawl for another property's URL is not asked about", async () => {
+  it("an indexed page of another property's URL is not asked about", async () => {
     await crawl([{ path: "now" }]);
     await db.indexStatus.create({
       data: { siteId: "s1", url: "https://other.example/x", verdict: "PASS", coverageState: "Submitted and indexed", inspectedAt: ago(2 * DAY), stateSince: ago(2 * DAY) },
@@ -407,7 +387,7 @@ describe("cleanup", () => {
     expect(asked).toEqual([url("now")]);
   });
 
-  it("deletes nothing when the crawl has no URL the property covers", async () => {
+  it("deletes nothing when the sitemap has no URL the property covers", async () => {
     await crawl([{ path: "x", host: "quilltab.example" }]);
     await seed("old", { inspectedAt: ago(60 * DAY) });
     await run();

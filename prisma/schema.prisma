@@ -139,6 +139,7 @@ model Site {
   bingWeekly    BingSearchWeekly[]
   indexStatus   IndexStatus[]
   indexChanges  IndexStatusChange[]
+  sitemap       SiteSitemap?
   jobs          Job[]
 
   @@unique([userId, domain])
@@ -244,6 +245,15 @@ model SavedKeyword {
 }
 
 // ============ INDEX STATUS ============
+
+/// The site's sitemap URLs exactly as written, from its latest crawl that read a sitemap.
+model SiteSitemap {
+  siteId String   @id
+  urls   Json     // string[]
+  readAt DateTime
+
+  site   Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
 
 /// Google's index status of one URL, as of its latest inspection (the index-status job).
 model IndexStatus {

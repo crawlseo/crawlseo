@@ -21,7 +21,7 @@ export default async function IndexingPage({ params }: Props) {
   });
   if (!site || site.userId !== session?.user?.id) redirect("/sites");
 
-  const description = "Which of your crawled pages Google has in its index, from Search Console's URL Inspection.";
+  const description = "Which of your sitemap's URLs Google has in its index, from Search Console's URL Inspection.";
 
   if (!site.gscProperty) {
     return (
@@ -50,7 +50,7 @@ export default async function IndexingPage({ params }: Props) {
         <EmptyState
           illustration="empty-pages"
           title="Nothing inspected yet"
-          description="A daily check inspects the pages of your latest crawl with Google, up to a daily limit per site. Run a crawl if this site has none; the first results appear after the next check."
+          description="A daily check asks Google about the URLs in your sitemap, up to a daily limit per site. The list comes from the latest crawl, so a site needs a crawl that found a sitemap; the first results appear after the next check."
         />
       </div>
     );
@@ -72,7 +72,7 @@ export default async function IndexingPage({ params }: Props) {
       <div className="flex flex-col gap-5">
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
           <CountCard label="Indexed" n={count(2)} note="On Google" />
-          <CountCard label="Not indexed" n={count(0)} note="Crawled by us, not in Google's index" tone={count(0) > 0 ? "danger" : undefined} />
+          <CountCard label="Not indexed" n={count(0)} note="In your sitemap, not in Google's index" tone={count(0) > 0 ? "danger" : undefined} />
           <CountCard label="Unknown" n={count(1)} note="Google gave no verdict" />
         </div>
 

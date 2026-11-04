@@ -127,3 +127,32 @@ describe("crawl with noindex pages", () => {
     expect(api.total).toBe(without.issuesFound);
   });
 });
+
+describe("sitemap URLs kept for the index status check", () => {
+  function stubWithSitemap(sitemap: string | null) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const { pathname } = new URL(String(input));
+        if (pathname === "/sitemap.xml" && sitemap) {
+          return new Response(sitemap, { status: 200, headers: { "content-type": "application/xml" } });
+        }
+        if (pathname === "/" || pathname === "/blog") return page(GOOD_HEAD, "<h1>Page</h1>");
+        return new Response("not found", { status: 404 });
+      })
+    );
+  }
+
+  it("keeps them as written, not as the crawler normalises them, and survives a crawl with no sitemap", async () => {
+    stubWithSitemap(
+      "<urlset><url><loc>https://quilltab.app/blog/</loc></url><url><loc> https://quilltab.app/a?x=1&amp;y=2 </loc></url><url><loc>https://quilltab.example/out</loc></url></urlset>"
+    );
+    await runSiteCrawl("s1", "quilltab.app", 50);
+    const kept = ["https://quilltab.app/blog/", "https://quilltab.app/a?x=1&y=2"];
+    expect((await db.siteSitemap.findUniqueOrThrow({ where: { siteId: "s1" } })).urls).toEqual(kept);
+
+    stubWithSitemap(null);
+    await runSiteCrawl("s1", "quilltab.app", 50);
+    expect((await db.siteSitemap.findUniqueOrThrow({ where: { siteId: "s1" } })).urls).toEqual(kept);
+  });
+});

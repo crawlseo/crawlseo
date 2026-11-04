@@ -7,7 +7,7 @@ import { JobError } from "@/lib/jobs/types";
 
 /** An indexed URL has the verdict PASS, as isUrlIndexed counts it. */
 const INDEXED = "PASS";
-/** A URL that left the crawl keeps its row this long before it is deleted. */
+/** A URL that left the sitemap keeps its row this long before it is deleted. */
 const KEEP_GONE_MS = 30 * DAY;
 /**
  * The cap counts inspections over this window, and a URL inspected within it
@@ -20,31 +20,23 @@ const CAP_WINDOW_MS = 20 * 60 * 60_000;
 const CALL_GAP_MS = 200;
 
 /**
- * Asks Google for the index status of the site's crawled pages and keeps the
- * latest answer per URL (IndexStatus), plus a row (IndexStatusChange) each
- * time the verdict or coverageState changes. A new lastCrawlTime alone is not
- * a change. Runs at most INDEX_STATUS_DAILY_CAP inspections a day: the URLs
- * never inspected first, then the oldest. Each URL is saved right after
- * its call, so a stopped job keeps its work and the next run goes on from it.
+ * Asks Google for the index status of the site's sitemap URLs (the list its
+ * latest crawl kept; this reads no sitemap itself) and keeps the latest answer
+ * per URL (IndexStatus), plus a row (IndexStatusChange) each time the verdict
+ * or coverageState changes. A new lastCrawlTime alone is not a change. Runs at
+ * most INDEX_STATUS_DAILY_CAP inspections a day: the URLs never inspected
+ * first, then the oldest. Each URL is saved right after its call, so a stopped
+ * job keeps its work and the next run goes on from it.
  */
 export async function syncIndexStatus(
   db: PrismaClient,
   site: { id: string; userId: string; gscProperty: string },
   signal: AbortSignal
 ) {
-  // ponytail: the pages of the latest crawl stand in for the sitemap's URLs (no new outbound request); a page only the sitemap lists is never inspected
-  const crawl = await db.crawl.findFirst({
-    where: { siteId: site.id, status: "COMPLETED" },
-    orderBy: { startedAt: { sort: "desc", nulls: "last" } },
-    select: { id: true },
-  });
-  if (!crawl) return { inspected: 0, reason: "no crawl yet" };
+  const sitemap = await db.siteSitemap.findUnique({ where: { siteId: site.id }, select: { urls: true } });
+  // A site with no sitemap is left out: the crawler's URLs have no trailing slash, and Google knows only the exact URL.
+  if (!sitemap) return { inspected: 0, reason: "no sitemap yet" };
 
-  const pages = await db.auditPage.findMany({
-    where: { crawlId: crawl.id, statusCode: 200, indexable: true, redirectUrl: null },
-    select: { url: true },
-    orderBy: { url: "asc" },
-  });
   const covers = (u: string) => {
     try {
       return propertyCovers(site.gscProperty, new URL(u));
@@ -52,7 +44,7 @@ export async function syncIndexStatus(
       return false;
     }
   };
-  const urls = pages.map((p) => p.url).filter(covers);
+  const urls = (sitemap.urls as string[]).filter(covers);
 
   const now = Date.now();
   const windowStart = new Date(now - CAP_WINDOW_MS);
@@ -60,7 +52,7 @@ export async function syncIndexStatus(
   if (remaining <= 0) return { inspected: 0, reason: "daily cap reached" };
 
   const known = new Map((await db.indexStatus.findMany({ where: { siteId: site.id } })).map((r) => [r.url, r]));
-  // A page that was indexed goes on being asked about after it leaves the crawl (a 404, a noindex), so its drop is seen.
+  // A page that was indexed goes on being asked about after it leaves the sitemap, so its drop is seen.
   const crawled = new Set(urls);
   const stillIndexed = [...known.values()].filter((r) => r.verdict === INDEXED && !crawled.has(r.url) && covers(r.url)).map((r) => r.url);
   const batch = [...urls, ...stillIndexed]
@@ -153,7 +145,7 @@ export async function syncIndexStatus(
     else result.notIndexed++;
   }
 
-  // Rows of URLs the crawl no longer has; an empty URL set (a crawl of nothing the property covers) deletes nothing.
+  // Rows of URLs the sitemap no longer has; an empty URL set (nothing the property covers) deletes nothing.
   if (urls.length > 0) {
     const cutoff = new Date(now - KEEP_GONE_MS);
     const gone = [...known.values()].filter((r) => !crawled.has(r.url) && r.verdict !== INDEXED && r.inspectedAt < cutoff).map((r) => r.id);

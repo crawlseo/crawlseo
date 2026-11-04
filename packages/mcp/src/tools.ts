@@ -388,7 +388,7 @@ export function registerTools(server: McpServer, api: ApiClient): void {
     {
       title: "Index status",
       description:
-        "Which pages of a site are on Google and which are not, as the scheduled index status check stored them: per page the state (indexed, not indexed, unknown), Google's reason (coverage state), when Google last crawled it, whether Google's canonical differs from the page's, when it was last inspected and since when it has been in this state, plus the recent changes (a page leaving or entering the index). It reads stored results, which can be a day or more old, and asks Google nothing; inspect_url is the live check for one page. Pages come from the site's latest crawl, up to a daily inspection cap per site.",
+        "Which pages of a site are on Google and which are not, as the scheduled index status check stored them: per page the state (indexed, not indexed, unknown), Google's reason (coverage state), when Google last crawled it, whether Google's canonical differs from the page's, when it was last inspected and since when it has been in this state, plus the recent changes (a page leaving or entering the index). It reads stored results, which can be a day or more old, and asks Google nothing; inspect_url is the live check for one page. Pages come from the site's sitemap, up to a daily inspection cap per site.",
       inputSchema: {
         siteId,
         state: z.enum(["indexed", "not_indexed", "unknown"]).optional().describe("Only pages in this state. The counts always cover all pages"),

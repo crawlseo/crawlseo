@@ -50,7 +50,7 @@ The app talks to outside services only in these cases:
 
 | Destination | When | What is sent | How to turn it off |
 |---|---|---|---|
-| Google (sign-in, Search Console, PageSpeed Insights) | When you sign in, connect Google, add a site or sync, run a vitals or index status check, inspect a URL through `/api/v1` or the MCP, or disconnect Google. Also on the schedule: a GSC sync and an index status check (URL Inspection of the pages of the latest crawl, at most `INDEX_STATUS_DAILY_CAP` a day) per site each day and a vitals check per site each week, or as often as you set in Settings > Schedule | Requests for your own properties and pages | Don't run syncs, vitals or index status checks or URL inspections, or disconnect Google in Settings > Connections. For the schedule: vitals checks Off in Settings > Schedule, `SCHEDULE_GSC_SYNC_HOURS=0`, `SCHEDULE_INDEX_STATUS_HOURS=0`, `SCHEDULE_VITALS_DAYS=0` or `SCHEDULER_ENABLED=false` |
+| Google (sign-in, Search Console, PageSpeed Insights) | When you sign in, connect Google, add a site or sync, run a vitals or index status check, inspect a URL through `/api/v1` or the MCP, or disconnect Google. Also on the schedule: a GSC sync and an index status check (URL Inspection of the sitemap URLs the latest crawl read, at most `INDEX_STATUS_DAILY_CAP` a day) per site each day and a vitals check per site each week, or as often as you set in Settings > Schedule | Requests for your own properties and pages | Don't run syncs, vitals or index status checks or URL inspections, or disconnect Google in Settings > Connections. For the schedule: vitals checks Off in Settings > Schedule, `SCHEDULE_GSC_SYNC_HOURS=0`, `SCHEDULE_INDEX_STATUS_HOURS=0`, `SCHEDULE_VITALS_DAYS=0` or `SCHEDULER_ENABLED=false` |
 | Bing Webmaster Tools | Only if you add your own Bing API key; then also a sync per site each day | Requests for your own Bing sites | Remove the key in Settings > Connections, or `SCHEDULE_BING_SYNC_HOURS=0` |
 | DataForSEO | Only if you add your own DataForSEO key | The keyword and domain queries you run | Remove the key in Settings > Connections |
 | Google autocomplete | Keyword suggestions when DataForSEO is not set up | The seed keyword you typed | Don't use keyword suggestions |
@@ -336,11 +336,11 @@ process died without stopping is taken back after `JOB_STALE_SECONDS`.
 **The schedule.** For every site the app queues a GSC sync and, with a Bing
 property and key, a Bing sync each day, then an alert evaluation after each
 sync. A site with a Search Console property also gets an index status check
-each day: Google's URL Inspection of the pages of its latest crawl, up to
-`INDEX_STATUS_DAILY_CAP` a day, never-inspected pages first and then the
-oldest. Only the pages the crawl found are inspected, not the sitemap; a page
-that was on Google goes on being inspected after it leaves the crawl, until
-Google drops it. Each site also gets a crawl (with the page count of its last crawl) and a vitals
+each day: Google's URL Inspection of the URLs in its sitemap, as its latest
+crawl read them, up to `INDEX_STATUS_DAILY_CAP` a day, never-inspected URLs
+first and then the oldest. A site with no sitemap gets no check; a URL that was
+on Google goes on being inspected after it leaves the sitemap, until Google
+drops it. Each site also gets a crawl (with the page count of its last crawl) and a vitals
 check each week. After an upgrade, for a new site, or when crawls or
 vitals checks are turned on (or a worker is added to a Vercel database), the
 first scheduled crawl and vitals check are spread over the first week, never
@@ -582,7 +582,7 @@ There is no long-running process on Vercel, so:
 | `SCHEDULER_ENABLED` | No | Set to `false` to stop all scheduled jobs. Buttons keep working |
 | `SCHEDULE_GSC_SYNC_HOURS` | No | Hours between GSC syncs of a site (default `24`, `0` turns them off) |
 | `SCHEDULE_BING_SYNC_HOURS` | No | Hours between Bing syncs of a site (default `24`, `0` turns them off) |
-| `SCHEDULE_INDEX_STATUS_HOURS` | No | Hours between index status checks of a site (default `24`, `0` turns them off). Each check asks Google's URL Inspection about the pages of the site's latest crawl and keeps the answer, shown on the Indexing page and by the `get_index_status` tool. Docker only |
+| `SCHEDULE_INDEX_STATUS_HOURS` | No | Hours between index status checks of a site (default `24`, `0` turns them off). Each check asks Google's URL Inspection about the URLs in the site's sitemap and keeps the answer, shown on the Indexing page and by the `get_index_status` tool. Docker only |
 | `INDEX_STATUS_DAILY_CAP` | No | Most pages one site has inspected per day (default `500`). Google allows 2000 a day per property |
 | `SCHEDULE_CRAWL_DAYS` | No | Days between scheduled crawls of a site (default `7`, `0` turns them off). Each user can set their own interval in Settings > Schedule; `0` here keeps crawls off for everyone. Docker only |
 | `SCHEDULE_VITALS_DAYS` | No | Days between scheduled vitals checks of a site (default `7`, `0` turns them off). Each user can set their own interval in Settings > Schedule; `0` here keeps them off for everyone. Docker only |
