@@ -76,6 +76,7 @@ export type ScheduleConfig = {
   enabled: boolean;
   gscSyncMs: number;
   bingSyncMs: number;
+  indexStatusMs: number;
   crawlMs: number;
   vitalsMs: number;
   retentionMs: number;
@@ -86,9 +87,14 @@ export function scheduleConfig(env: Env = process.env): ScheduleConfig {
     enabled: env.SCHEDULER_ENABLED?.trim().toLowerCase() !== "false",
     gscSyncMs: nonNegativeInt(env.SCHEDULE_GSC_SYNC_HOURS, 24) * HOUR,
     bingSyncMs: nonNegativeInt(env.SCHEDULE_BING_SYNC_HOURS, 24) * HOUR,
+    indexStatusMs: nonNegativeInt(env.SCHEDULE_INDEX_STATUS_HOURS, 24) * HOUR,
     crawlMs: nonNegativeInt(env.SCHEDULE_CRAWL_DAYS, 7) * DAY,
     vitalsMs: nonNegativeInt(env.SCHEDULE_VITALS_DAYS, 7) * DAY,
     retentionMs: positiveInt(env.JOB_RETENTION_DAYS, 30) * DAY,
   };
 }
 
+/** URLs of one site the index-status job may ask Google about per 24 hours (Google allows 2000 per property). */
+export function indexStatusDailyCap(env: Env = process.env): number {
+  return positiveInt(env.INDEX_STATUS_DAILY_CAP, 500);
+}

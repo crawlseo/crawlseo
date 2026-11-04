@@ -1,25 +1,25 @@
 import { createHash } from "crypto";
 import type { PrismaClient } from "@prisma/client";
 import { DAY, scheduleConfig, type ScheduleConfig } from "./config";
-import { BING_SYNC_JOB, CRAWL_JOB, GSC_SYNC_JOB, jobTypes, VITALS_JOB } from "./handlers";
+import { BING_SYNC_JOB, CRAWL_JOB, GSC_SYNC_JOB, INDEX_STATUS_JOB, jobTypes, VITALS_JOB } from "./handlers";
 import { DEFAULT_CRAWL_PAGES } from "./policy";
 import { enqueueJob } from "./queue";
 import { requestCrawl } from "./site-jobs";
 
 /*
- * Queues the regular work per site: GSC and Bing syncs daily, a crawl and a
- * vitals check weekly (intervals from SCHEDULE_*). Jobs are queued only once
- * they are due, never ahead of time, so a waiting scheduled job never holds a
- * site's active slot for long.
+ * Queues the regular work per site: GSC and Bing syncs and an index status
+ * check daily, a crawl and a vitals check weekly (intervals from SCHEDULE_*).
+ * Jobs are queued only once they are due, never ahead of time, so a waiting
+ * scheduled job never holds a site's active slot for long.
  *
  * Due: the newest job of that type for the site is at least one interval old
  * (minus a little slack, so a daily run that drifts a few minutes earlier
  * does not skip a day). A site with no job of a type yet:
  * - GSC and Bing syncs are due at once.
- * - Crawl and vitals are due at a fixed offset into the first interval after
- *   the scheduler first saw the site for that type, and never sooner than one
- *   interval after the site's last crawl or vitals check from before. "First
- *   saw" is the first pass on this database that could schedule the type (it
+ * - Crawl, vitals and the index status check are due at a fixed offset into
+ *   the first interval after the scheduler first saw the site for that type,
+ *   and never sooner than one interval after the site's last crawl or vitals
+ *   check from before. "First saw" is the first pass on this database that could schedule the type (it
  *   was enabled and allowed on that host), or the site's creation if later.
  *   An upgrade, turning a type on after weeks off, or moving from a
  *   serverless host to Docker therefore does not start crawling every site
@@ -187,6 +187,8 @@ function builtInSchedules(config: ScheduleConfig): Schedule[] {
       spreadFirst: false,
       applies: (s, ctx) => Boolean(s.bingSite) && ctx.bingKeyUsers.has(s.userId),
     },
+    // spreadFirst: an upgrade must not start every site's inspections at once.
+    { type: INDEX_STATUS_JOB, intervalMs: config.indexStatusMs, spreadFirst: true, applies: (s) => Boolean(s.gscProperty) },
     {
       type: CRAWL_JOB,
       intervalMs: config.crawlMs,

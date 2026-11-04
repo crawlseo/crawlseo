@@ -6,6 +6,7 @@ import { BingKeyMissingError } from "@/lib/bing/bing-client";
 import { ReauthRequiredError } from "@/lib/google";
 import { runGSCSync } from "@/lib/workers/gsc-sync";
 import { syncBingDataForSite } from "@/lib/workers/bing-sync";
+import { syncIndexStatus } from "@/lib/workers/index-status-sync";
 import { syncVitalsForSite } from "@/lib/workers/vitals-sync";
 import { emailAvailable } from "@/lib/email/config";
 import { alertEmail } from "@/lib/email/messages";
@@ -54,6 +55,7 @@ export const CRAWL_JOB = "crawl";
 export const VITALS_JOB = "vitals";
 export const GSC_SYNC_JOB = "gsc-sync";
 export const BING_SYNC_JOB = "bing-sync";
+export const INDEX_STATUS_JOB = "index-status";
 export const ALERTS_EVALUATE_JOB = "alerts-evaluate";
 export const ALERT_WEBHOOK_JOB = "alert-webhook";
 export const ALERT_EMAIL_JOB = "alert-email";
@@ -209,6 +211,22 @@ const bingSyncHandler: JobHandler = {
   },
 };
 
+const indexStatusHandler: JobHandler = {
+  type: INDEX_STATUS_JOB,
+  class: "LONG",
+  maxAttempts: 2,
+  isPermanent: isPermanentJobError,
+  // Each URL is saved as it is inspected, so a stopped job loses nothing and the next run goes on.
+  stopOnShutdown: true,
+  async run({ db, job, signal }) {
+    const site = await siteOf(db, job);
+    if (!site.gscProperty) {
+      throw new JobError("Site does not have GSC property connected", { code: "NOT_CONNECTED", permanent: true });
+    }
+    return syncIndexStatus(db, { id: site.id, userId: site.userId, gscProperty: site.gscProperty }, signal);
+  },
+};
+
 /** Whether the user's alerts go to a webhook: webhooks on for this server and a webhook set in Settings. */
 export async function hasAlertWebhook(db: PrismaClient, userId: string): Promise<boolean> {
   return webhooksEnabled() && (await getWebhook(db, userId)) !== null;
@@ -325,6 +343,7 @@ export const BUILT_IN_JOB_HANDLERS: readonly JobHandler[] = [
   vitalsHandler,
   gscSyncHandler,
   bingSyncHandler,
+  indexStatusHandler,
   alertsEvaluateHandler,
   alertWebhookHandler,
   alertEmailHandler,

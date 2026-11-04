@@ -206,6 +206,25 @@ describe("settings and limits", () => {
     expect(await db.job.count()).toBe(0);
   });
 
+  it("the index status check is off at 0 and for a site without a Search Console property", async () => {
+    await db.site.update({ where: { id: "site-00" }, data: { gscProperty: null } });
+    // Past the spread of the first run, every site with a property is due.
+    await runScheduler(db, { now: at(0), config, force: true });
+    const { queued } = await runScheduler(db, { now: at(DAY), config, force: true });
+    expect(queued["index-status"]).toBe(SITES.length - 1);
+    expect(await db.job.count({ where: { type: "index-status", siteId: "site-00" } })).toBe(0);
+
+    await db.job.deleteMany();
+    const off = { ...config, indexStatusMs: 0 };
+    expect((await runScheduler(db, { now: at(3 * DAY), config: off, force: true })).queued["index-status"]).toBeUndefined();
+    expect(await db.job.count({ where: { type: "index-status" } })).toBe(0);
+  });
+
+  it("spreads the first index status checks over the first day instead of queuing every site at once", async () => {
+    const { queued } = await runScheduler(db, { now: at(0), config, force: true });
+    expect(queued["index-status"] ?? 0).toBeLessThan(SITES.length / 2);
+  });
+
   it("queues only the types it is given (SHORT only on a serverless host)", async () => {
     const { queued } = await runScheduler(db, { now: at(8 * DAY), config, types: jobTypes("SHORT") });
     expect(Object.keys(queued)).toEqual(["gsc-sync"]);
