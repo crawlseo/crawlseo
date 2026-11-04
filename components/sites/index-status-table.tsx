@@ -35,6 +35,16 @@ const STATES = [
   { label: "Indexed", tone: "text-success" },
 ] as const;
 
+/** The domain is the same on every row, and would leave no room for what differs. */
+function pathOf(url: string) {
+  try {
+    const u = new URL(url);
+    return u.pathname + u.search;
+  } catch {
+    return url;
+  }
+}
+
 export function IndexStatusTable({ rows }: { rows: IndexStatusRowData[] }) {
   const { sort, toggle } = useTableSort({ key: "stateRank", dir: "asc" });
   const sorted = useMemo(() => sortRows(rows, sort), [rows, sort]);
@@ -49,7 +59,7 @@ export function IndexStatusTable({ rows }: { rows: IndexStatusRowData[] }) {
       {sorted.map((r) => (
         <tr key={r.url} className="hover:bg-bg-soft">
           <td className="max-w-xs truncate px-4 py-2.5 font-medium" title={r.url}>
-            {r.url}
+            {pathOf(r.url)}
           </td>
           <td className={cn("px-4 py-2.5", STATES[r.stateRank].tone)}>{STATES[r.stateRank].label}</td>
           <td className="px-4 py-2.5 text-muted-foreground">{r.reason ?? "n/a"}</td>
