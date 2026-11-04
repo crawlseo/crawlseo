@@ -8,13 +8,20 @@ import { JobError } from "@/lib/jobs/types";
 const INDEXED = "PASS";
 /** A URL that left the crawl keeps its row this long before it is deleted. */
 const KEEP_GONE_MS = 30 * DAY;
+/**
+ * The cap counts inspections over this window, and a URL inspected within it
+ * is not asked about again. Shorter than a day: the scheduler runs a daily job
+ * up to 2 hours early, and a 24-hour window would then see the previous run,
+ * use up the cap and skip every other day on a site larger than the cap.
+ */
+const CAP_WINDOW_MS = 20 * 60 * 60_000;
 
 /**
  * Asks Google for the index status of the site's crawled pages and keeps the
  * latest answer per URL (IndexStatus), plus a row (IndexStatusChange) each
  * time the verdict or coverageState changes. A new lastCrawlTime alone is not
- * a change. Runs at most INDEX_STATUS_DAILY_CAP inspections per 24 hours: the
- * URLs never inspected first, then the oldest. Each URL is saved right after
+ * a change. Runs at most INDEX_STATUS_DAILY_CAP inspections a day: the URLs
+ * never inspected first, then the oldest. Each URL is saved right after
  * its call, so a stopped job keeps its work and the next run goes on from it.
  */
 export async function syncIndexStatus(
@@ -25,7 +32,7 @@ export async function syncIndexStatus(
   // ponytail: the pages of the latest crawl stand in for the sitemap's URLs (no new outbound request); a page only the sitemap lists is never inspected
   const crawl = await db.crawl.findFirst({
     where: { siteId: site.id, status: "COMPLETED" },
-    orderBy: { startedAt: "desc" },
+    orderBy: { startedAt: { sort: "desc", nulls: "last" } },
     select: { id: true },
   });
   if (!crawl) return { inspected: 0, reason: "no crawl yet" };
@@ -44,12 +51,16 @@ export async function syncIndexStatus(
   });
 
   const now = Date.now();
-  const remaining =
-    indexStatusDailyCap() - (await db.indexStatus.count({ where: { siteId: site.id, inspectedAt: { gte: new Date(now - DAY) } } }));
+  const windowStart = new Date(now - CAP_WINDOW_MS);
+  const remaining = indexStatusDailyCap() - (await db.indexStatus.count({ where: { siteId: site.id, inspectedAt: { gte: windowStart } } }));
   if (remaining <= 0) return { inspected: 0, reason: "daily cap reached" };
 
   const known = new Map((await db.indexStatus.findMany({ where: { siteId: site.id } })).map((r) => [r.url, r]));
   const batch = urls
+    .filter((u) => {
+      const last = known.get(u)?.inspectedAt;
+      return !last || last < windowStart;
+    })
     .sort((a, b) => (known.get(a)?.inspectedAt.getTime() ?? -1) - (known.get(b)?.inspectedAt.getTime() ?? -1))
     .slice(0, remaining);
 

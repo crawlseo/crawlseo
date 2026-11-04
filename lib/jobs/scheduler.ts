@@ -19,8 +19,9 @@ import { requestCrawl } from "./site-jobs";
  * - Crawl, vitals and the index status check are due at a fixed offset into
  *   the first interval after the scheduler first saw the site for that type,
  *   and never sooner than one interval after the site's last crawl or vitals
- *   check from before. "First saw" is the first pass on this database that could schedule the type (it
- *   was enabled and allowed on that host), or the site's creation if later.
+ *   check from before. "First saw" is the first pass on this database that
+ *   could schedule the type (it was enabled and allowed on that host), or the
+ *   site's creation if later.
  *   An upgrade, turning a type on after weeks off, or moving from a
  *   serverless host to Docker therefore does not start crawling every site
  *   at once.

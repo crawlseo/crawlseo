@@ -94,7 +94,7 @@ export function scheduleConfig(env: Env = process.env): ScheduleConfig {
   };
 }
 
-/** URLs of one site the index-status job may ask Google about per 24 hours (Google allows 2000 per property). */
+/** URLs of one site the index-status job may ask Google about per day (Google allows 2000 per property). */
 export function indexStatusDailyCap(env: Env = process.env): number {
   return positiveInt(env.INDEX_STATUS_DAILY_CAP, 500);
 }

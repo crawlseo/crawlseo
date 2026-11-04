@@ -153,13 +153,32 @@ describe("which URLs", () => {
     expect(asked).toEqual([url("new1"), url("new2"), url("oldest"), url("middle"), url("recent")]);
   });
 
-  it("takes at most the cap minus the rows inspected in the last 24 hours", async () => {
+  it("a daily run up to 2 hours early still gets the full cap", async () => {
+    // A site larger than the cap: the previous run used all of it 22 hours ago.
+    await crawl([{ path: "a" }, { path: "b" }, { path: "c" }]);
+    await seed("a", { inspectedAt: ago(22 * 3_600_000) });
+    await seed("b", { inspectedAt: ago(22 * 3_600_000) });
+    vi.stubEnv("INDEX_STATUS_DAILY_CAP", "2");
+    const result = await run();
+    expect(asked).toEqual([url("c"), url("a")]);
+    expect(result.inspected).toBe(2);
+  });
+
+  it("does not ask again about a URL inspected within the window, even with cap to spare", async () => {
+    await crawl([{ path: "a" }, { path: "b" }]);
+    await seed("a", { inspectedAt: ago(3_600_000) });
+    const result = await run();
+    expect(asked).toEqual([url("b")]);
+    expect(result.inspected).toBe(1);
+  });
+
+  it("takes at most the cap minus the rows inspected within the window", async () => {
     await crawl([{ path: "a" }, { path: "b" }, { path: "c" }, { path: "d" }]);
     await seed("a", { inspectedAt: ago(2 * 3_600_000) });
     await seed("b", { inspectedAt: ago(25 * 3_600_000) });
     vi.stubEnv("INDEX_STATUS_DAILY_CAP", "3");
     const result = await run();
-    // Cap 3, one row from the last 24 hours (b was 25 hours ago): two left, the never-inspected ones.
+    // Cap 3, one row within the window (b was 25 hours ago): two left, the never-inspected ones.
     expect(asked).toEqual([url("c"), url("d")]);
     expect(result.inspected).toBe(2);
   });
@@ -235,7 +254,8 @@ describe("errors", () => {
     await run();
     stubGoogle({});
     await run();
-    expect(asked).toEqual([url("b"), url("c"), url("a")]);
+    // a was inspected by the first run, so it is not asked about again.
+    expect(asked).toEqual([url("b"), url("c")]);
   });
 
   it("a URL Google cannot inspect (400) is recorded with null fields and the run continues", async () => {
