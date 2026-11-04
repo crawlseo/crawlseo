@@ -48,10 +48,13 @@ export class UrlInspectionError extends Error {
 /**
  * Inspects a URL to check its index status
  */
+const INSPECT_TIMEOUT_MS = 30_000;
+
 export async function inspectUrl(
   userId: string,
   siteUrl: string,
-  inspectionUrl: string
+  inspectionUrl: string,
+  signal?: AbortSignal
 ): Promise<UrlInspectionResult> {
   const accessToken = await getAccessToken(userId);
 
@@ -65,6 +68,8 @@ export async function inspectUrl(
       inspectionUrl,
       siteUrl,
     }),
+    // Also covers reading the body: a stalled answer must not hold a job slot or a request.
+    signal: AbortSignal.any([AbortSignal.timeout(INSPECT_TIMEOUT_MS), ...(signal ? [signal] : [])]),
   });
 
   if (!response.ok) {

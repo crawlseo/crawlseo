@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "timers/promises";
 import type { PrismaClient } from "@prisma/client";
 import { ReauthRequiredError } from "@/lib/google/google-auth";
 import { inspectUrl, propertyCovers, UrlInspectionError } from "@/lib/google/url-inspection-client";
@@ -15,6 +16,8 @@ const KEEP_GONE_MS = 30 * DAY;
  * use up the cap and skip every other day on a site larger than the cap.
  */
 const CAP_WINDOW_MS = 20 * 60 * 60_000;
+/** Between calls, so a run stays well under Google's 600 a minute per property. */
+const CALL_GAP_MS = 200;
 
 /**
  * Asks Google for the index status of the site's crawled pages and keeps the
@@ -42,13 +45,14 @@ export async function syncIndexStatus(
     select: { url: true },
     orderBy: { url: "asc" },
   });
-  const urls = pages.map((p) => p.url).filter((u) => {
+  const covers = (u: string) => {
     try {
       return propertyCovers(site.gscProperty, new URL(u));
     } catch {
       return false;
     }
-  });
+  };
+  const urls = pages.map((p) => p.url).filter(covers);
 
   const now = Date.now();
   const windowStart = new Date(now - CAP_WINDOW_MS);
@@ -56,7 +60,10 @@ export async function syncIndexStatus(
   if (remaining <= 0) return { inspected: 0, reason: "daily cap reached" };
 
   const known = new Map((await db.indexStatus.findMany({ where: { siteId: site.id } })).map((r) => [r.url, r]));
-  const batch = urls
+  // A page that was indexed goes on being asked about after it leaves the crawl (a 404, a noindex), so its drop is seen.
+  const crawled = new Set(urls);
+  const stillIndexed = [...known.values()].filter((r) => r.verdict === INDEXED && !crawled.has(r.url) && covers(r.url)).map((r) => r.url);
+  const batch = [...urls, ...stillIndexed]
     .filter((u) => {
       const last = known.get(u)?.inspectedAt;
       return !last || last < windowStart;
@@ -71,14 +78,16 @@ export async function syncIndexStatus(
     unknown: 0,
     changes: 0,
   };
-  for (const url of batch) {
+  for (const [i, url] of batch.entries()) {
+    if (i > 0) await sleep(CALL_GAP_MS);
     // Throws the reason the job must stop for; what is saved stays.
     signal.throwIfAborted();
     let s;
     try {
-      s = (await inspectUrl(site.userId, site.gscProperty, url)).inspectionResult?.indexStatusResult ?? {};
+      s = (await inspectUrl(site.userId, site.gscProperty, url, signal)).inspectionResult?.indexStatusResult ?? {};
     } catch (err) {
-      if (err instanceof ReauthRequiredError) {
+      signal.throwIfAborted();
+      if (err instanceof ReauthRequiredError || (err instanceof UrlInspectionError && err.status === 401)) {
         throw new JobError(err.message, { code: "REAUTH_REQUIRED", permanent: true });
       }
       if (err instanceof UrlInspectionError && err.status === 403) {
@@ -96,6 +105,8 @@ export async function syncIndexStatus(
       else throw new JobError(err instanceof UrlInspectionError ? err.message : "Search Console URL Inspection failed");
     }
 
+    // Another process took the job over during the call: this answer must not overwrite its newer one.
+    signal.throwIfAborted();
     const at = new Date();
     const verdict = s.verdict ?? null;
     const coverageState = s.coverageState ?? null;
@@ -144,9 +155,8 @@ export async function syncIndexStatus(
 
   // Rows of URLs the crawl no longer has; an empty URL set (a crawl of nothing the property covers) deletes nothing.
   if (urls.length > 0) {
-    const current = new Set(urls);
     const cutoff = new Date(now - KEEP_GONE_MS);
-    const gone = [...known.values()].filter((r) => !current.has(r.url) && r.inspectedAt < cutoff).map((r) => r.id);
+    const gone = [...known.values()].filter((r) => !crawled.has(r.url) && r.verdict !== INDEXED && r.inspectedAt < cutoff).map((r) => r.id);
     await db.indexStatus.deleteMany({ where: { id: { in: gone } } });
   }
   return result;

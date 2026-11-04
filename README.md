@@ -338,8 +338,9 @@ property and key, a Bing sync each day, then an alert evaluation after each
 sync. A site with a Search Console property also gets an index status check
 each day: Google's URL Inspection of the pages of its latest crawl, up to
 `INDEX_STATUS_DAILY_CAP` a day, never-inspected pages first and then the
-oldest. Only the pages the crawl found are inspected, not the sitemap. Each
-site also gets a crawl (with the page count of its last crawl) and a vitals
+oldest. Only the pages the crawl found are inspected, not the sitemap; a page
+that was on Google goes on being inspected after it leaves the crawl, until
+Google drops it. Each site also gets a crawl (with the page count of its last crawl) and a vitals
 check each week. After an upgrade, for a new site, or when crawls or
 vitals checks are turned on (or a worker is added to a Vercel database), the
 first scheduled crawl and vitals check are spread over the first week, never

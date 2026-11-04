@@ -12,7 +12,7 @@ vi.mock("@/lib/db", async () => {
 });
 
 import { createTestDb, type TestDb } from "@/lib/testing/pglite";
-import { JobReleasedError } from "@/lib/jobs/types";
+import { JobLostError, JobReleasedError } from "@/lib/jobs/types";
 import { syncIndexStatus } from "./index-status-sync";
 
 const DAY = 86_400_000;
@@ -301,23 +301,78 @@ describe("errors", () => {
   it("stops between URLs when the job is told to, with what it saved kept", async () => {
     await crawl([{ path: "a" }, { path: "b" }]);
     const stop = new AbortController();
+    let calls = 0;
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
-        stop.abort(new JobReleasedError());
+        // Told to stop after the first URL's answer was saved, during the gap before the second.
+        if (++calls === 1) setTimeout(() => stop.abort(new JobReleasedError()), 50);
         return Response.json({ inspectionResult: { indexStatusResult: { verdict: "PASS", coverageState: "Submitted and indexed" } } });
       })
     );
     await expect(run(stop.signal)).rejects.toBeInstanceOf(JobReleasedError);
+    expect(calls).toBe(1);
     expect(await db.indexStatus.count()).toBe(1);
+  });
+
+  it("an answer that arrives after the job was taken over is not written", async () => {
+    await crawl([{ path: "a" }]);
+    await seed("a", { inspectedAt: ago(2 * DAY) });
+    const stop = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        stop.abort(new JobLostError());
+        return Response.json({ inspectionResult: { indexStatusResult: { verdict: "FAIL", coverageState: "Server error (5xx)" } } });
+      })
+    );
+    await expect(run(stop.signal)).rejects.toBeInstanceOf(JobLostError);
+    expect((await db.indexStatus.findFirstOrThrow()).verdict).toBe("PASS");
+    expect(await db.indexStatusChange.count()).toBe(0);
+  });
+
+  it("a stop during the call ends the job with its reason, not as a Google failure", async () => {
+    await crawl([{ path: "a" }]);
+    const stop = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        stop.abort(new JobReleasedError());
+        throw new DOMException("aborted", "AbortError");
+      })
+    );
+    await expect(run(stop.signal)).rejects.toBeInstanceOf(JobReleasedError);
+  });
+
+  it("a Google 401 is a permanent reconnect failure", async () => {
+    await crawl([{ path: "a" }]);
+    stubGoogle({ [url("a")]: { status: 401 } });
+    await expect(run()).rejects.toMatchObject({ code: "REAUTH_REQUIRED", permanent: true });
+  });
+
+  it("gives each call a deadline", async () => {
+    await crawl([{ path: "a" }]);
+    stubGoogle({});
+    await run();
+    const init = vi.mocked(fetch).mock.calls[0][1];
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("waits between calls", async () => {
+    await crawl([{ path: "a" }, { path: "b" }, { path: "c" }]);
+    stubGoogle({});
+    const started = Date.now();
+    await run();
+    expect(asked).toHaveLength(3);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(390);
   });
 });
 
 describe("cleanup", () => {
   it("deletes rows of URLs out of the crawl once 30 days old, keeps newer ones, the crawl's own and every change row", async () => {
     await crawl([{ path: "now" }]);
-    await seed("gone-old", { inspectedAt: ago(31 * DAY) });
-    await seed("gone-recent", { inspectedAt: ago(29 * DAY) });
+    await seed("gone-old", { verdict: "FAIL", coverageState: "Not found (404)", inspectedAt: ago(31 * DAY) });
+    await seed("gone-recent", { verdict: "FAIL", coverageState: "Not found (404)", inspectedAt: ago(29 * DAY) });
     await seed("now", { inspectedAt: ago(40 * DAY) });
     await db.indexStatusChange.create({ data: { siteId: "s1", url: url("gone-old"), fromVerdict: "PASS", toVerdict: "FAIL", observedAt: ago(35 * DAY) } });
     vi.stubEnv("INDEX_STATUS_DAILY_CAP", "10");
@@ -325,6 +380,31 @@ describe("cleanup", () => {
 
     expect((await db.indexStatus.findMany({ orderBy: { url: "asc" } })).map((r) => r.url)).toEqual([url("gone-recent"), url("now")]);
     expect(await db.indexStatusChange.count()).toBe(1);
+  });
+
+  it("an indexed page that left the crawl is still asked about, so its drop is seen; then it stops", async () => {
+    await crawl([{ path: "now" }, { path: "gone", statusCode: 404 }]);
+    await seed("gone", { inspectedAt: ago(2 * DAY) });
+    stubGoogle({ [url("gone")]: { verdict: "FAIL", coverageState: "Not found (404)" } });
+    await run();
+    expect(asked).toContain(url("gone"));
+    expect(await db.indexStatusChange.findFirstOrThrow()).toMatchObject({ url: url("gone"), fromVerdict: "PASS", toVerdict: "FAIL" });
+
+    // Not on Google any more: not asked about again, and its row ages out.
+    await db.indexStatus.updateMany({ data: { inspectedAt: ago(2 * DAY) } });
+    stubGoogle({});
+    await run();
+    expect(asked).not.toContain(url("gone"));
+  });
+
+  it("an indexed page that left the crawl for another property's URL is not asked about", async () => {
+    await crawl([{ path: "now" }]);
+    await db.indexStatus.create({
+      data: { siteId: "s1", url: "https://other.example/x", verdict: "PASS", coverageState: "Submitted and indexed", inspectedAt: ago(2 * DAY), stateSince: ago(2 * DAY) },
+    });
+    stubGoogle({});
+    await run();
+    expect(asked).toEqual([url("now")]);
   });
 
   it("deletes nothing when the crawl has no URL the property covers", async () => {
