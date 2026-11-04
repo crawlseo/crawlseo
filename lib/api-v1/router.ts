@@ -25,6 +25,7 @@ import { ApiError } from "./params";
  * GET /api/v1/sites/{siteId}/bing/pages            the same for pages
  * GET /api/v1/sites/{siteId}/saved-keywords       saved keywords with their totals, ?days= or ?startDate=&endDate=
  * GET /api/v1/sites/{siteId}/url-inspection       Google's live URL Inspection of one URL, ?url= (not stored)
+ * GET /api/v1/sites/{siteId}/index-status         the stored index status of the site's URLs, ?state=indexed|not_indexed|unknown, &limit=
  */
 
 const PREFIX = "/api/v1/";
@@ -88,6 +89,8 @@ async function route(owner: KeyOwner, segments: string[], params: URLSearchParam
         return read.savedKeywords(site, params);
       case "url-inspection":
         return read.urlInspection(userId, site, params);
+      case "index-status":
+        return read.indexStatus(site, params);
     }
   }
   if (segments.length === 4 && resource === "bing") {

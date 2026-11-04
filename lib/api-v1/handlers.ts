@@ -1,4 +1,4 @@
-import type { Crawl, IssueSeverity } from "@prisma/client";
+import type { Crawl, IssueSeverity, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getVisibleIssues, listVisibleIssues } from "@/lib/crawler/issue-filter";
 import { NOINDEX_PAGE } from "@/lib/crawler/page-stats";
@@ -20,6 +20,7 @@ export type Site = { id: string; domain: string; gscProperty: string | null };
 
 const SEVERITIES: readonly IssueSeverity[] = ["CRITICAL", "WARNING", "INFO"];
 const DEVICES = ["MOBILE", "DESKTOP"] as const;
+const INDEX_STATES = ["INDEXED", "NOT_INDEXED", "UNKNOWN"] as const;
 
 /** The user's site, or 404: someone else's site reads exactly like a missing one. */
 export async function ownSite(userId: string, siteId: string): Promise<Site> {
@@ -351,4 +352,41 @@ export async function urlInspection(userId: string, site: Site, params: URLSearc
     sitemap: s.sitemap ?? [],
     referringUrls: s.referringUrls ?? [],
   };
+}
+
+/** PASS is indexed (as isUrlIndexed counts it), any other verdict is not, no verdict is unknown. */
+const INDEX_STATE_WHERE: Record<(typeof INDEX_STATES)[number], Prisma.IndexStatusWhereInput> = {
+  INDEXED: { verdict: "PASS" },
+  NOT_INDEXED: { AND: [{ verdict: { not: null } }, { verdict: { not: "PASS" } }] },
+  UNKNOWN: { verdict: null },
+};
+
+/**
+ * Google's index status of the site's URLs as the index-status job last
+ * stored it (not a live check; inspect_url is that). `counts` cover every
+ * stored URL whatever `state` says. Rows come longest in their state first;
+ * `stateSince` is when the verdict and coverageState were first seen as they
+ * are. `changes` are the last 50 times a URL's verdict or coverageState
+ * changed, newest first.
+ */
+export async function indexStatus(site: Site, params: URLSearchParams) {
+  const state = enumParam(params, "state", INDEX_STATES);
+  const limit = intParam(params, "limit", 100, 1, 1000);
+  const [byVerdict, rows, changes] = await Promise.all([
+    db.indexStatus.groupBy({ by: ["verdict"], where: { siteId: site.id }, _count: true, _max: { inspectedAt: true } }),
+    db.indexStatus.findMany({
+      where: { siteId: site.id, ...(state && INDEX_STATE_WHERE[state]) },
+      orderBy: [{ stateSince: "asc" }, { url: "asc" }],
+      take: limit,
+      omit: { id: true, siteId: true },
+    }),
+    db.indexStatusChange.findMany({ where: { siteId: site.id }, orderBy: { observedAt: "desc" }, take: 50, omit: { id: true, siteId: true } }),
+  ]);
+  const counts = { indexed: 0, notIndexed: 0, unknown: 0 };
+  let lastInspectedAt: Date | null = null;
+  for (const g of byVerdict) {
+    counts[g.verdict === null ? "unknown" : g.verdict === "PASS" ? "indexed" : "notIndexed"] += g._count;
+    if (g._max.inspectedAt && (!lastInspectedAt || g._max.inspectedAt > lastInspectedAt)) lastInspectedAt = g._max.inspectedAt;
+  }
+  return { site, counts, lastInspectedAt, rows, changes };
 }

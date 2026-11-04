@@ -71,6 +71,22 @@ export async function seedApiFixtures(db: PrismaClient): Promise<Fixtures> {
     ],
   });
 
+  // Index status: indexed since long, not indexed since a week (it was indexed before), and one Google could not inspect.
+  await db.indexStatus.createMany({
+    data: [
+      { siteId: "site-a", url: "https://quilltab.app/", verdict: "PASS", coverageState: "Submitted and indexed", lastCrawlTime: daysAgo(2), googleCanonical: "https://quilltab.app/", userCanonical: "https://quilltab.app/", inspectedAt: daysAgo(1), stateSince: daysAgo(30) },
+      { siteId: "site-a", url: "https://quilltab.app/notes", verdict: "NEUTRAL", coverageState: "Crawled - currently not indexed", lastCrawlTime: daysAgo(6), googleCanonical: "https://quilltab.app/other", userCanonical: "https://quilltab.app/notes", inspectedAt: daysAgo(1), stateSince: daysAgo(7) },
+      { siteId: "site-a", url: "https://quilltab.app/odd", inspectedAt: daysAgo(2), stateSince: daysAgo(2) },
+      { siteId: "site-b", url: "https://secret-b.com/private", verdict: "FAIL", coverageState: "secret b coverage", inspectedAt: daysAgo(1), stateSince: daysAgo(1) },
+    ],
+  });
+  await db.indexStatusChange.createMany({
+    data: [
+      { siteId: "site-a", url: "https://quilltab.app/notes", fromVerdict: "PASS", fromCoverageState: "Submitted and indexed", toVerdict: "NEUTRAL", toCoverageState: "Crawled - currently not indexed", observedAt: daysAgo(7) },
+      { siteId: "site-b", url: "https://secret-b.com/private", fromVerdict: "PASS", toVerdict: "FAIL", toCoverageState: "secret b coverage", observedAt: daysAgo(1) },
+    ],
+  });
+
   await db.crawl.create({
     data: { id: "crawl-a1", siteId: "site-a", status: "COMPLETED", startedAt: daysAgo(3), finishedAt: daysAgo(3), pagesFound: 12, issuesFound: 2, healthScore: 88 },
   });
@@ -116,6 +132,8 @@ export async function snapshotUserData(db: PrismaClient): Promise<string> {
     db.savedKeyword.findMany({ orderBy: { id: "asc" } }),
     db.bingDaily.findMany({ orderBy: { id: "asc" } }),
     db.bingSearchWeekly.findMany({ orderBy: { id: "asc" } }),
+    db.indexStatus.findMany({ orderBy: { id: "asc" } }),
+    db.indexStatusChange.findMany({ orderBy: { id: "asc" } }),
     db.job.findMany({ orderBy: { id: "asc" } }),
     db.alert.findMany({ orderBy: { id: "asc" } }),
     db.userSettings.findMany({ orderBy: { userId: "asc" } }),
