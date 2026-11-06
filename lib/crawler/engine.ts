@@ -820,6 +820,11 @@ function decodeXmlEntities(loc: string): string {
 }
 
 /** Most sitemap URLs kept per site for the index status check. */
+/** Not push(...items): a sitemap is untrusted, and a very long spread overflows the call stack. */
+function appendAll(target: string[], items: string[]): void {
+  for (const item of items) target.push(item);
+}
+
 const MAX_KEPT_SITEMAP_URLS = 10_000;
 
 function parseSitemapUrls(xml: string, base: string): string[] {
@@ -1211,13 +1216,13 @@ async function executeCrawl(
       for (const child of childSitemaps) {
         const childXml = await sitemapText(child);
         if (childXml) {
-          sitemapUrls.push(...parseSitemapUrls(childXml, origin));
-          exactSitemapUrls.push(...parseSitemapLocs(childXml));
+          appendAll(sitemapUrls, parseSitemapUrls(childXml, origin));
+          appendAll(exactSitemapUrls, parseSitemapLocs(childXml));
         }
       }
     } else {
-      sitemapUrls.push(...parseSitemapUrls(xml, origin));
-      exactSitemapUrls.push(...parseSitemapLocs(xml));
+      appendAll(sitemapUrls, parseSitemapUrls(xml, origin));
+      appendAll(exactSitemapUrls, parseSitemapLocs(xml));
     }
     if (sitemapUrls.length) break;
   }

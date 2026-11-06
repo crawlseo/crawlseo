@@ -150,6 +150,14 @@ describe("sitemap URLs kept for the index status check", () => {
     expect((await db.siteSitemap.findUniqueOrThrow({ where: { siteId: "s1" } })).urls).toEqual(["https://quilltab.app/ok/"]);
   });
 
+  it("a sitemap with a huge number of entries does not fail the crawl", async () => {
+    const junk = "<url><loc>javascript:0</loc></url>".repeat(150_000);
+    stubWithSitemap(`<urlset>${junk}<url><loc>https://quilltab.app/ok/</loc></url></urlset>`);
+    const result = await runSiteCrawl("s1", "quilltab.app", 50);
+    expect((await db.crawl.findUniqueOrThrow({ where: { id: result.crawlId } })).status).toBe("COMPLETED");
+    expect((await db.siteSitemap.findUniqueOrThrow({ where: { siteId: "s1" } })).urls).toEqual(["https://quilltab.app/ok/"]);
+  });
+
   it("a list that cannot be stored does not fail the crawl", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const upsert = vi.spyOn(db.siteSitemap, "upsert").mockRejectedValueOnce(new Error("refused") as never);
