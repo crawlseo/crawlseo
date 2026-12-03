@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import type { LlmsTxtReport } from "./llms-txt";
 import type { RobotsReport } from "./robots";
 
 type Db = Pick<PrismaClient, "auditPage" | "crawlIssue" | "$queryRaw">;
@@ -77,6 +78,22 @@ export async function getCrawlRobotsReport(
     WHERE "crawlId" = ${crawlId} AND "details"->>'kind' = 'crawl_summary'
     LIMIT 1`;
   return rows[0]?.robots ?? null;
+}
+
+/**
+ * What the llms.txt check found, from the crawl summary row. Null for crawls
+ * from before the check, and when the seed host did not resolve.
+ */
+export async function getCrawlLlmsTxtReport(
+  db: Pick<PrismaClient, "$queryRaw">,
+  crawlId: string
+): Promise<LlmsTxtReport | null> {
+  const rows = await db.$queryRaw<{ llms: LlmsTxtReport | null }[]>`
+    SELECT "details"->'llmsTxt' AS "llms"
+    FROM "CrawlIssue"
+    WHERE "crawlId" = ${crawlId} AND "details"->>'kind' = 'crawl_summary'
+    LIMIT 1`;
+  return rows[0]?.llms ?? null;
 }
 
 /** Columns the Crawled pages table shows. */
