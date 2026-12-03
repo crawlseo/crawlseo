@@ -11,11 +11,17 @@ import { CrawledPagesTable, type IndexFilter } from "@/components/sites/crawled-
 import { NoindexWarningNotice } from "@/components/sites/noindex-warning";
 import { getNoindexWarning } from "@/lib/crawler/noindex-warning";
 import { RobotsPanel } from "@/components/sites/robots-panel";
+import { LlmsTxtPanel } from "@/components/sites/llms-txt-panel";
 import { cn } from "@/lib/utils";
 import { formatDay } from "@/lib/format";
 import { getVisibleIssues } from "@/lib/crawler/issue-filter";
 import { getCrawlActivity } from "@/lib/jobs/site-jobs";
-import { crawledPageColumns, getCrawlPageStats, getCrawlRobotsReport } from "@/lib/crawler/page-stats";
+import {
+  crawledPageColumns,
+  getCrawlLlmsTxtReport,
+  getCrawlPageStats,
+  getCrawlRobotsReport,
+} from "@/lib/crawler/page-stats";
 
 const ISSUE_ROWS = 200;
 
@@ -60,7 +66,7 @@ export default async function CrawlPage({ params, searchParams }: Props) {
   // Page counts come from the database over every stored page, and the table
   // gets every row (a crawl stores at most 2000), so no count depends on a
   // capped list (#56).
-  const [pageStats, auditPages, robotsReport, noindexWarning] = latest
+  const [pageStats, auditPages, robotsReport, noindexWarning, llmsTxtReport] = latest
     ? await Promise.all([
         getCrawlPageStats(db, latest.id),
         db.auditPage.findMany({
@@ -70,8 +76,9 @@ export default async function CrawlPage({ params, searchParams }: Props) {
         }),
         getCrawlRobotsReport(db, latest.id),
         getNoindexWarning(db, latest.id),
+        getCrawlLlmsTxtReport(db, latest.id),
       ])
-    : [{ pages: 0, avgContentScore: null, orphans: 0, noindex: 0 }, [], null, null];
+    : [{ pages: 0, avgContentScore: null, orphans: 0, noindex: 0 }, [], null, null, null];
   const { avgContentScore, orphans: orphanCount, noindex: noindexCount } = pageStats;
 
   const crawledAt = latest?.finishedAt ? formatDay(latest.finishedAt, { time: true }) : null;
@@ -214,6 +221,7 @@ export default async function CrawlPage({ params, searchParams }: Props) {
           </div>
 
           {robotsReport && <RobotsPanel report={robotsReport} />}
+          {llmsTxtReport && <LlmsTxtPanel report={llmsTxtReport} />}
 
           {/* Crawled pages table (from AuditPage model) */}
           {pageStats.pages > 0 && (

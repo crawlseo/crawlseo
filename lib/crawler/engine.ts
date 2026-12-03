@@ -9,6 +9,14 @@ import { REMEDIATION } from "./remediation";
 import { countVisibleIssues } from "./issue-filter";
 import { noindexSources } from "./noindex";
 import { captureHeaderLines } from "./raw-headers";
+import {
+  LLMS_MAX_BYTES,
+  classifyLlms,
+  isNearDuplicate,
+  llmsTxtIssues,
+  type LlmsFile,
+  type LlmsTxtReport,
+} from "./llms-txt";
 import { clampMaxPages } from "@/lib/jobs/policy";
 import {
   CrawlDelayStopError,
@@ -804,6 +812,39 @@ async function fetchRobotsTxt(origin: string, signal?: AbortSignal): Promise<Rob
   }
 }
 
+/**
+ * /llms.txt or /llms-full.txt through the same path as any page: robots.txt,
+ * pacing, MAX_REDIRECTS and timeouts from `hooks`. At most LLMS_MAX_BYTES
+ * read. Throws what robots.txt or the crawl's signal throw.
+ */
+async function fetchLlmsFile(url: string, hooks: HopHooks): Promise<LlmsFile> {
+  let r: PublicResponse;
+  try {
+    r = await fetchPublic(url, { "User-Agent": USER_AGENT, Accept: "text/plain, text/markdown, */*" }, hooks);
+  } catch (err) {
+    if (hooks.signal?.aborted || err instanceof RobotsBlockedError || err instanceof CrawlDelayStopError) throw err;
+    if (err instanceof TooManyRedirectsError) return classifyLlms(url, { kind: "error", reason: "too many redirects" });
+    if (err instanceof FetchTimeoutError) return classifyLlms(url, { kind: "error", reason: "timeout" });
+    return classifyLlms(url, { kind: "error", reason: "network error" });
+  }
+  try {
+    const contentType = r.res.headers.get("content-type") || "";
+    if (r.res.status !== 200) {
+      await r.res.body?.cancel().catch(() => {});
+      return classifyLlms(url, { kind: "response", status: r.res.status, contentType, body: new Uint8Array(0), finalUrl: r.finalUrl });
+    }
+    // One byte past the cap tells a file cut at the cap from one exactly that long.
+    const buf = new Uint8Array(await readBodyCapped(r.res, LLMS_MAX_BYTES + 1, true));
+    const truncated = buf.byteLength > LLMS_MAX_BYTES;
+    const body = truncated ? buf.subarray(0, LLMS_MAX_BYTES) : buf;
+    return classifyLlms(url, { kind: "response", status: r.res.status, contentType, body, finalUrl: r.finalUrl }, truncated);
+  } catch {
+    return classifyLlms(url, { kind: "error", reason: r.timedOut() ? "timeout" : "network error" });
+  } finally {
+    r.done();
+  }
+}
+
 function parseSitemapUrls(xml: string, base: string): string[] {
   const locs = [...xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)].map((m) =>
     m[1].trim()
@@ -967,6 +1008,8 @@ export function computeHealthScore(issues: IssueInput[], pagesFound: number): nu
   if (pagesFound === 0) return 0;
   let score = 100;
   for (const issue of issues) {
+    // The llms.txt check is information only and never moves the score.
+    if (issue.type.startsWith("LLMS_")) continue;
     if (issue.severity === "CRITICAL") score -= 8;
     else if (issue.severity === "WARNING") score -= 3;
     else score -= 1;
@@ -1220,6 +1263,39 @@ async function executeCrawl(
     for (const u of sitemapUrls.slice(0, 100)) {
       if (!queue.includes(u)) queue.push(u);
     }
+  }
+
+  /* ---- llms.txt, seed origin only ---- */
+  // Information only: every issue is INFO and none counts in the health
+  // score. A host that does not resolve is reported once, as for robots.txt.
+  let llmsTxt: LlmsTxtReport | null = null;
+  if (!seedRobots.hostError) {
+    /** A file of the check, or the robots.txt verdict that kept the crawler from it. */
+    const llmsFile = async (url: string): Promise<LlmsFile | SkipReason> => {
+      if (!(await allowed(url))) return (await robots.check(url)) as SkipReason;
+      try {
+        return await fetchLlmsFile(url, hooks);
+      } catch (error) {
+        if (error instanceof RobotsBlockedError || error instanceof CrawlDelayStopError) {
+          const verdict = error instanceof RobotsBlockedError ? error.verdict : "host-skipped";
+          await robots.skip(url, verdict, error.url !== url ? error.url : undefined);
+          return verdict;
+        }
+        throw error;
+      } finally {
+        await recordProgress(0);
+      }
+    };
+    signal?.throwIfAborted();
+    const llms = await llmsFile(`${origin}/llms.txt`);
+    if (typeof llms === "string") {
+      llmsTxt = { checked: false, url: `${origin}/llms.txt`, reason: llms };
+    } else {
+      const fullResult = llms.state === "valid" ? await llmsFile(`${origin}/llms-full.txt`) : null;
+      const full = fullResult && typeof fullResult !== "string" ? fullResult : null;
+      llmsTxt = { checked: true, llms, full, nearDuplicate: isNearDuplicate(llms, full) };
+    }
+    issues.push(...llmsTxtIssues(llmsTxt));
   }
 
   /* ---- Crawl loop with batch concurrency ---- */
@@ -1598,6 +1674,7 @@ async function executeCrawl(
         noindexPages,
         avgContentScore,
         robots: robotsReport,
+        ...(llmsTxt ? { llmsTxt } : {}),
       },
     },
   });
