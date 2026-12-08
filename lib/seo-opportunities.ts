@@ -31,8 +31,8 @@ export type Opportunity = {
   severity: "high" | "medium" | "low";
 };
 
-export async function getStrikingDistance(siteId: string, limit = 25) {
-  const keywords = await getTopKeywords(siteId, 28, 200);
+export async function getStrikingDistance(siteId: string, limit = 25, days = 28) {
+  const keywords = await getTopKeywords(siteId, days, 200);
   return keywords
     .filter((k) => k.position >= 4 && k.position <= 20 && k.impressions >= 20)
     .sort((a, b) => b.impressions - a.impressions)
@@ -47,8 +47,8 @@ export async function getStrikingDistance(siteId: string, limit = 25) {
     }));
 }
 
-export async function getLowCtrOpportunities(siteId: string, limit = 25) {
-  const keywords = await getTopKeywords(siteId, 28, 200);
+export async function getLowCtrOpportunities(siteId: string, limit = 25, days = 28) {
+  const keywords = await getTopKeywords(siteId, days, 200);
   return keywords
     .filter((k) => k.impressions >= 50 && k.position <= 15)
     .map((k) => {
@@ -61,13 +61,13 @@ export async function getLowCtrOpportunities(siteId: string, limit = 25) {
     .slice(0, limit);
 }
 
-export async function getContentDecay(siteId: string, limit = 20) {
-  const current = range(28);
+export async function getContentDecay(siteId: string, limit = 20, days = 28) {
+  const current = range(days);
   const previous = {
     start: new Date(current.start),
     end: new Date(current.start),
   };
-  previous.start.setUTCDate(previous.start.getUTCDate() - 28);
+  previous.start.setUTCDate(previous.start.getUTCDate() - days);
   previous.end = new Date(current.start.getTime() - 1);
 
   const [currPages, prevPages] = await Promise.all([
@@ -105,8 +105,8 @@ export async function getContentDecay(siteId: string, limit = 20) {
   return rows.sort((a, b) => a.changePct - b.changePct).slice(0, limit);
 }
 
-export async function getCannibalization(siteId: string, limit = 20) {
-  const r = range(28);
+export async function getCannibalization(siteId: string, limit = 20, days = 28) {
+  const r = range(days);
   const rows = await db.keyword.findMany({
     where: {
       siteId,
@@ -174,12 +174,13 @@ export async function getCannibalization(siteId: string, limit = 20) {
     .slice(0, limit);
 }
 
-export async function getAllOpportunities(siteId: string) {
+/** Every opportunity of the period (the header's period picker, lib/period.ts), 28 days by default. */
+export async function getAllOpportunities(siteId: string, days = 28) {
   const [striking, lowCtr, decay, cannibal] = await Promise.all([
-    getStrikingDistance(siteId, 15),
-    getLowCtrOpportunities(siteId, 15),
-    getContentDecay(siteId, 15),
-    getCannibalization(siteId, 15),
+    getStrikingDistance(siteId, 15, days),
+    getLowCtrOpportunities(siteId, 15, days),
+    getContentDecay(siteId, 15, days),
+    getCannibalization(siteId, 15, days),
   ]);
 
   const items: Opportunity[] = [];
@@ -210,7 +211,7 @@ export async function getAllOpportunities(siteId: string) {
     items.push({
       type: "content_decay",
       title: p.url,
-      detail: `Clicks ${p.previousClicks} → ${p.currentClicks} (${p.changePct.toFixed(0)}%) vs prior 28 days`,
+      detail: `Clicks ${p.previousClicks} → ${p.currentClicks} (${p.changePct.toFixed(0)}%) vs prior ${days} days`,
       url: p.url,
       metric: p.changePct,
       severity: p.changePct < -50 ? "high" : "medium",
@@ -253,8 +254,8 @@ export function csvTextCell(value: string): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-export async function exportKeywordsCsv(siteId: string): Promise<string> {
-  const rows = await getTopKeywords(siteId, 28, 500);
+export async function exportKeywordsCsv(siteId: string, days = 28): Promise<string> {
+  const rows = await getTopKeywords(siteId, days, 500);
   const header = "query,position,clicks,impressions,ctr";
   const lines = rows.map(
     (r) =>
@@ -263,8 +264,8 @@ export async function exportKeywordsCsv(siteId: string): Promise<string> {
   return [header, ...lines].join("\n");
 }
 
-export async function exportPagesCsv(siteId: string): Promise<string> {
-  const rows = await getTopPages(siteId, 28, 500);
+export async function exportPagesCsv(siteId: string, days = 28): Promise<string> {
+  const rows = await getTopPages(siteId, days, 500);
   const header = "url,position,clicks,impressions,ctr";
   const lines = rows.map(
     (r) =>

@@ -7,6 +7,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SyncButton } from "@/components/sites/sync-button";
 import { CsvExportButton } from "@/components/ui/csv-export-button";
 import { PagesTable } from "@/components/sites/pages-table";
+import { getPeriod } from "@/lib/period-server";
+import { periodPhrase } from "@/lib/period";
 
 interface PagesPageProps {
   params: Promise<{ siteId: string }>;
@@ -25,13 +27,15 @@ export default async function PagesPage({ params }: PagesPageProps) {
     redirect("/sites");
   }
 
-  const pages = await getTopPages(siteId, 28, 100);
+  const days = await getPeriod();
+  const pages = await getTopPages(siteId, days, 100);
 
   return (
     <div>
       <PageHeader
         title="Pages"
-        description="Landing pages from Search Console, aggregated over the last 28 days."
+        description={`Landing pages from Search Console, over ${periodPhrase(days)}.`}
+        slot={{ kind: "period", days }}
         reserveStatus
         actions={
           <div className="flex flex-wrap items-center gap-2">

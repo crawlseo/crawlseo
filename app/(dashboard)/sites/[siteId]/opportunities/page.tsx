@@ -6,7 +6,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CsvExportButton } from "@/components/ui/csv-export-button";
 import { PositionBadge, NumCell, CtrCell } from "@/components/ui/data-table";
-import { cn } from "@/lib/utils";
+import { Pill } from "@/components/ui/pill";
+import { getPeriod } from "@/lib/period-server";
+import { periodPhrase } from "@/lib/period";
 
 interface Props {
   params: Promise<{ siteId: string }>;
@@ -22,12 +24,15 @@ export default async function OpportunitiesPage({ params }: Props) {
   });
   if (!site || site.userId !== session?.user?.id) redirect("/sites");
 
+  const days = await getPeriod();
+
   if (site._count.keywords === 0) {
     return (
       <div>
         <PageHeader
           title="Opportunities"
-          description="Quick wins from your GSC data."
+          description="Quick wins from your Search Console data."
+          slot={{ kind: "period", days }}
         />
         <EmptyState
           illustration="empty-gsc-wait"
@@ -40,13 +45,14 @@ export default async function OpportunitiesPage({ params }: Props) {
     );
   }
 
-  const data = await getAllOpportunities(siteId);
+  const data = await getAllOpportunities(siteId, days);
 
   return (
     <div>
       <PageHeader
         title="Opportunities"
-        description="Striking distance, low CTR, content decay and keyword cannibalization."
+        description={`Striking distance, low CTR, content decay and cannibalization in ${periodPhrase(days)}.`}
+        slot={{ kind: "period", days }}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <CsvExportButton siteId={siteId} type="keywords" />
@@ -74,16 +80,9 @@ export default async function OpportunitiesPage({ params }: Props) {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <TypeBadge type={item.type} />
-                    <span
-                      className={cn(
-                        "mono-label rounded-md border px-2 py-0.5 text-[11px]",
-                        item.severity === "high" && "border-danger/30 bg-danger-bg text-danger",
-                        item.severity === "medium" && "border-warning/30 bg-warning-bg text-warning",
-                        item.severity === "low" && "border-border text-text"
-                      )}
-                    >
-                      {item.severity}
-                    </span>
+                    <Pill tone={item.severity === "high" ? "danger" : item.severity === "medium" ? "warning" : "neutral"}>
+                      {item.severity.charAt(0).toUpperCase() + item.severity.slice(1)}
+                    </Pill>
                   </div>
                   <p className="mt-1 font-medium text-text-strong break-all">{item.title}</p>
                   <p className="text-sm text-muted-foreground">{item.detail}</p>
@@ -101,7 +100,7 @@ export default async function OpportunitiesPage({ params }: Props) {
           ) : (
             <table className="w-full min-w-[560px] text-sm">
               <thead>
-                <tr className="mono-label text-[11px] text-muted-foreground">
+                <tr className="text-caption font-medium text-muted-foreground">
                   <th className="py-2 text-left">Query</th>
                   <th className="py-2 text-right">Pos</th>
                   <th className="py-2 text-right">Impr.</th>
@@ -134,7 +133,7 @@ export default async function OpportunitiesPage({ params }: Props) {
           ) : (
             <table className="w-full min-w-[560px] text-sm">
               <thead>
-                <tr className="mono-label text-[11px] text-muted-foreground">
+                <tr className="text-caption font-medium text-muted-foreground">
                   <th className="py-2 text-left">Query</th>
                   <th className="py-2 text-right">Pos</th>
                   <th className="py-2 text-right">CTR</th>
@@ -240,8 +239,6 @@ function TypeBadge({ type }: { type: string }) {
     cannibalization: "Cannibal",
   };
   return (
-    <span className="mono-label rounded-md border border-border bg-bg-section px-2 py-0.5 text-[11px] text-text-strong">
-      {labels[type] || type}
-    </span>
+    <Pill tone="muted">{labels[type] || type}</Pill>
   );
 }

@@ -34,3 +34,4 @@
 - No em dashes in UI, docs or comments.
 - Never print or commit secrets.
 - This is the open-source repo: GEO / cloud code never goes into it.
+- Icons: IconMCP only, from `@/components/icons` (see docs/design/system.md, Icons). Never lucide. `npx shadcn add` writes lucide imports: swap them before committing; the design-system test fails otherwise. The IconMCP MCP server is configured in `.mcp.json` for searching icons by meaning.

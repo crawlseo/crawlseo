@@ -6,15 +6,7 @@ import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@base-ui/react/dialog";
 import { AddSiteModal } from "@/components/sites/add-site-modal";
-import {
-  Globe,
-  Link2,
-  RefreshCw,
-  Bug,
-  Check,
-  ChevronRight,
-  X,
-} from "lucide-react";
+import { BugIcon, CheckIcon, ChevronRightIcon, CloseIcon, GlobeIcon, LinkIcon, RefreshIcon } from "@/components/icons";
 
 type Step = {
   id: string;
@@ -53,7 +45,7 @@ export function OnboardingChecklist({
       id: "add-site",
       label: "Add a site",
       description: "Connect a Google Search Console property to monitor",
-      icon: <Globe className="size-4" />,
+      icon: <GlobeIcon />,
       done: hasSites,
       href: "/sites",
       actionLabel: "Add site",
@@ -62,7 +54,7 @@ export function OnboardingChecklist({
       id: "connect-gsc",
       label: "Connect GSC",
       description: "Link your Google Search Console for keyword and page data",
-      icon: <Link2 className="size-4" />,
+      icon: <LinkIcon />,
       done: hasGscConnected,
       href: firstSiteId ? `/sites/${firstSiteId}` : "/sites",
       actionLabel: "Connect",
@@ -71,7 +63,7 @@ export function OnboardingChecklist({
       id: "first-sync",
       label: "Sync GSC data",
       description: "Pull the last 28 days of search performance data",
-      icon: <RefreshCw className="size-4" />,
+      icon: <RefreshIcon />,
       done: hasSyncedData,
       href: firstSiteId ? `/sites/${firstSiteId}` : "/sites",
       actionLabel: "Sync now",
@@ -80,7 +72,7 @@ export function OnboardingChecklist({
       id: "first-crawl",
       label: "Run first crawl",
       description: "Audit your site for technical SEO issues",
-      icon: <Bug className="size-4" />,
+      icon: <BugIcon />,
       done: hasCrawled,
       href: firstSiteId ? `/sites/${firstSiteId}/crawl` : "/sites",
       actionLabel: "Start crawl",
@@ -104,10 +96,10 @@ export function OnboardingChecklist({
         <button
           type="button"
           onClick={() => setDismissed(true)}
-          className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-bg-section hover:text-text-strong"
+          className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-text-strong"
           aria-label="Dismiss"
         >
-          <X className="size-4" />
+          <CloseIcon />
         </button>
       </div>
 
@@ -125,7 +117,7 @@ export function OnboardingChecklist({
             key={step.id}
             className={cn(
               "flex items-center gap-4 rounded-md px-3 py-3 transition-colors",
-              !step.done && "hover:bg-bg-soft"
+              !step.done && "hover:bg-surface-hover"
             )}
           >
             <div
@@ -136,7 +128,7 @@ export function OnboardingChecklist({
                   : "border-border bg-bg-soft text-text-strong"
               )}
             >
-              {step.done ? <Check className="size-4" /> : step.icon}
+              {step.done ? <CheckIcon /> : step.icon}
             </div>
 
             <div className="min-w-0 flex-1">
@@ -157,19 +149,19 @@ export function OnboardingChecklist({
               <button
                 type="button"
                 onClick={() => addSite.open(null)}
-                className={buttonVariants({ variant: "outline", size: "sm" })}
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
               >
                 {step.actionLabel}
-                <ChevronRight className="size-3" aria-hidden />
+                <ChevronRightIcon aria-hidden />
               </button>
             ) : (
               !step.done && (
                 <Link
                   href={step.href}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
                 >
                   {step.actionLabel}
-                  <ChevronRight className="size-3" aria-hidden />
+                  <ChevronRightIcon aria-hidden />
                 </Link>
               )
             )}

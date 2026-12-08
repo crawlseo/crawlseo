@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { CheckCircle2, Loader2, Webhook } from "lucide-react";
+import { CircleCheckIcon, LoaderCircleIcon, WebhookIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/lib/format";
 import type { LastDelivery, WebhookStatus } from "@/lib/webhooks/status";
@@ -111,7 +111,7 @@ export function WebhookSection({ initial }: { initial: WebhookStatus }) {
     >
       <div className="flex items-start gap-3.5">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-bg-soft text-text-strong">
-          <Webhook className="size-4" aria-hidden />
+          <WebhookIcon aria-hidden />
         </span>
         <div className={`min-w-0 flex-1 space-y-3 ${FORM_MAX_WIDTH}`}>
           <p className="text-[13px] leading-5 text-muted-foreground">
@@ -170,7 +170,7 @@ export function WebhookSection({ initial }: { initial: WebhookStatus }) {
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 className="shrink-0 self-center"
                 onClick={() => {
                   setSecret(randomSecret());
@@ -198,7 +198,7 @@ export function WebhookSection({ initial }: { initial: WebhookStatus }) {
               role={message.ok ? "status" : "alert"}
               className={message.ok ? "flex items-center gap-1.5 text-xs text-success" : "text-xs text-danger"}
             >
-              {message.ok && <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />}
+              {message.ok && <CircleCheckIcon className="shrink-0" aria-hidden />}
               {message.text}
             </p>
           )}
@@ -206,16 +206,16 @@ export function WebhookSection({ initial }: { initial: WebhookStatus }) {
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button type="submit" size="sm" disabled={busy !== null}>
-              {busy === "save" && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+              {busy === "save" && <LoaderCircleIcon className="animate-spin" aria-hidden />}
               {configured ? "Save changes" : "Save webhook"}
             </Button>
-            <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void call("test")}>
-              {busy === "test" && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+            <Button type="button" size="sm" variant="secondary" disabled={busy !== null} onClick={() => void call("test")}>
+              {busy === "test" && <LoaderCircleIcon className="animate-spin" aria-hidden />}
               Send test
             </Button>
             {configured && (
-              <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void call("remove")}>
-                {busy === "remove" && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+              <Button type="button" size="sm" variant="secondary" disabled={busy !== null} onClick={() => void call("remove")}>
+                {busy === "remove" && <LoaderCircleIcon className="animate-spin" aria-hidden />}
                 Remove
               </Button>
             )}

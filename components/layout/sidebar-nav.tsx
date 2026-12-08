@@ -4,33 +4,77 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
-  LayoutDashboard,
-  Globe,
-  Search,
-  FileText,
-  Bug,
-  Gauge,
-  Lightbulb,
-  Bell,
-  Settings,
-  Bookmark,
-  Bot,
-  Link as LinkIcon,
-  SearchCheck,
-  type LucideIcon,
-} from "lucide-react";
+  BellIcon,
+  BookmarkIcon,
+  BugIcon,
+  FileTextIcon,
+  GlobeIcon,
+  type IconComponent,
+  LayoutDashboardIcon,
+  LightbulbIcon,
+  LinkIcon,
+  PageSpeedGaugeIcon,
+  RobotIcon,
+  SearchIcon,
+  SearchRankingIcon,
+  SettingsIcon,
+} from "@/components/icons";
 
-type NavItem = {
+export type NavItem = {
   href: string;
   label: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   exact?: boolean;
 };
 
-type NavGroup = {
+export type NavGroup = {
   label: string;
   items: NavItem[];
 };
+
+/**
+ * The site navigation: the SEO screens, then research, then Connect. One
+ * IconMCP icon per item, none repeated (app/design-system.test.ts).
+ */
+export function siteNavGroups(siteId: string): NavGroup[] {
+  const site = `/sites/${siteId}`;
+  return [
+    {
+      label: "Workspace",
+      items: [
+        { href: site, label: "Overview", icon: LayoutDashboardIcon, exact: true },
+        { href: `${site}/keywords`, label: "Keywords", icon: SearchIcon },
+        { href: `${site}/saved-keywords`, label: "Saved keywords", icon: BookmarkIcon },
+        { href: `${site}/pages`, label: "Pages", icon: FileTextIcon },
+        { href: `${site}/crawl`, label: "Crawl / Audit", icon: BugIcon },
+        { href: `${site}/vitals`, label: "Vitals", icon: PageSpeedGaugeIcon },
+        { href: `${site}/opportunities`, label: "Opportunities", icon: LightbulbIcon },
+        { href: `${site}/alerts`, label: "Alerts", icon: BellIcon },
+      ],
+    },
+    {
+      label: "Research",
+      items: [
+        { href: `${site}/keyword-research`, label: "Keyword research", icon: SearchRankingIcon },
+        { href: `${site}/domain-overview`, label: "Domain overview", icon: GlobeIcon },
+        { href: `${site}/backlinks`, label: "Backlinks", icon: LinkIcon },
+      ],
+    },
+    {
+      label: "Connect",
+      items: [
+        { href: `${site}/mcp`, label: "AI & MCP", icon: RobotIcon },
+        { href: `${site}/settings`, label: "Site settings", icon: SettingsIcon },
+      ],
+    },
+  ];
+}
+
+/** The item a path belongs to: its own page and the pages under it. */
+export function isActive(item: NavItem, pathname: string): boolean {
+  if (item.exact) return pathname === item.href;
+  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+}
 
 export function SidebarNav({
   sites,
@@ -44,65 +88,23 @@ export function SidebarNav({
   const activeSiteId =
     match?.[1] && sites.some((s) => s.id === match[1]) ? match[1] : undefined;
 
-  const workspaceNav: NavGroup | null = activeSiteId
-    ? {
-        label: "Workspace",
-        items: [
-          { href: `/sites/${activeSiteId}`, label: "Overview", icon: LayoutDashboard, exact: true },
-          { href: `/sites/${activeSiteId}/keywords`, label: "Keywords", icon: Search },
-          { href: `/sites/${activeSiteId}/saved-keywords`, label: "Saved keywords", icon: Bookmark },
-          { href: `/sites/${activeSiteId}/pages`, label: "Pages", icon: FileText },
-          { href: `/sites/${activeSiteId}/crawl`, label: "Crawl / Audit", icon: Bug },
-          { href: `/sites/${activeSiteId}/vitals`, label: "Vitals", icon: Gauge },
-          { href: `/sites/${activeSiteId}/opportunities`, label: "Opportunities", icon: Lightbulb },
-          { href: `/sites/${activeSiteId}/alerts`, label: "Alerts", icon: Bell },
-        ],
-      }
-    : null;
-
-  const researchNav: NavGroup | null = activeSiteId
-    ? {
-        label: "Research",
-        items: [
-          { href: `/sites/${activeSiteId}/keyword-research`, label: "Keyword research", icon: SearchCheck },
-          { href: `/sites/${activeSiteId}/domain-overview`, label: "Domain overview", icon: Globe },
-          { href: `/sites/${activeSiteId}/backlinks`, label: "Backlinks", icon: LinkIcon },
-        ],
-      }
-    : null;
-
-  const connectNav: NavGroup | null = activeSiteId
-    ? {
-        label: "Connect",
-        items: [
-          { href: `/sites/${activeSiteId}/mcp`, label: "AI & MCP", icon: Bot },
-          { href: `/sites/${activeSiteId}/settings`, label: "Site settings", icon: Settings },
-        ],
-      }
-    : null;
-
   // The home (All sites, or any page outside a site) has no site groups: the
   // workspace switcher above is the way into a site.
-  const groups = [workspaceNav, researchNav, connectNav].filter(
-    (g): g is NavGroup => g !== null
-  );
-
-  if (groups.length === 0) return null;
+  if (!activeSiteId) return null;
+  const groups = siteNavGroups(activeSiteId);
 
   return (
-    <nav aria-label="Main" className={cn("flex flex-col gap-[22px]", collapsed && "items-center")}>
+    <nav aria-label="Main" className={cn("flex flex-col gap-5", collapsed && "items-center")}>
       {groups.map((group) => (
         <div key={group.label} className="flex flex-col gap-0.5">
           {!collapsed && (
-            <p className="px-2.5 pb-1.5 text-[12px] leading-4 text-muted-foreground">
-              {group.label}
-            </p>
+            <p className="px-2.5 pb-1 text-caption font-medium text-muted-foreground">{group.label}</p>
           )}
           {group.items.map((item) => (
             <SidebarLink
               key={item.href}
               item={item}
-              pathname={pathname}
+              active={isActive(item, pathname)}
               collapsed={collapsed}
             />
           ))}
@@ -114,20 +116,16 @@ export function SidebarNav({
 
 function SidebarLink({
   item,
-  pathname,
+  active,
   collapsed,
 }: {
   item: NavItem;
-  pathname: string;
+  active: boolean;
   collapsed: boolean;
 }) {
-  const active = item.exact
-    ? pathname === item.href
-    : pathname === item.href || pathname.startsWith(`${item.href}/`);
-
   const Icon = item.icon;
 
-  // The active item is never coloured: a neutral background and weight only.
+  // The active item is never coloured: a neutral background and weight only. One IconMCP icon per item, none repeated.
   if (collapsed) {
     return (
       <Link
@@ -138,11 +136,11 @@ function SidebarLink({
         className={cn(
           "flex size-10 items-center justify-center rounded-md transition-colors",
           active
-            ? "bg-border-soft text-text-strong"
-            : "text-muted-foreground hover:bg-bg-section hover:text-text-strong"
+            ? "bg-surface-active text-text-strong"
+            : "text-muted-foreground hover:bg-surface-hover hover:text-text-strong"
         )}
       >
-        <Icon className="size-4" aria-hidden />
+        <Icon />
       </Link>
     );
   }
@@ -152,13 +150,14 @@ function SidebarLink({
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-[34px] items-center rounded-md px-2.5 text-[14px] transition-colors",
+        "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-body transition-colors",
         active
-          ? "bg-border-soft font-medium text-text-strong"
-          : "text-text hover:bg-bg-section hover:text-text-strong"
+          ? "bg-surface-active font-medium text-text-strong"
+          : "text-text hover:bg-surface-hover hover:text-text-strong"
       )}
     >
-      {item.label}
+      <Icon className={active ? "text-text-strong" : "text-muted-foreground"} />
+      <span className="truncate">{item.label}</span>
     </Link>
   );
 }

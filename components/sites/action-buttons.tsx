@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
-import { AlertTriangle } from "lucide-react";
+import { AlertIcon } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Select,
@@ -113,7 +113,7 @@ export function CrawlButton({
           onValueChange={(v) => v && setLimitSelection(v)}
           items={items}
         >
-          <SelectTrigger aria-label="Pages to crawl" className="h-[38px] bg-bg data-[size=default]:h-[38px]">
+          <SelectTrigger aria-label="Pages to crawl" className="h-9 bg-bg data-[size=default]:h-9">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -133,11 +133,11 @@ export function CrawlButton({
             value={customValue}
             onChange={(e) => setCustomValue(e.target.value.replace(/\D/g, ""))}
             aria-label="Pages to crawl"
-            className="h-[38px] w-20 rounded-md border border-border bg-bg-section px-2 font-data text-[13px] text-text-strong outline-none focus:border-brand-500 focus:bg-bg"
+            className="h-9 w-20 rounded-md border border-border bg-bg-section px-2 font-data text-[13px] text-text-strong outline-none focus:border-brand-500 focus:bg-bg"
           />
         )}
         <Button
-          variant="outline"
+          variant="secondary"
           disabled={loading || (isCustom && (!customValue || Number(customValue) < MIN_CUSTOM_PAGES))}
           onClick={run}
         >
@@ -257,7 +257,7 @@ export function VitalsButton({ siteId }: { siteId: string }) {
 
   return (
     <div className="space-y-1">
-      <Button variant="outline" disabled={loading !== false} onClick={run}>
+      <Button variant="secondary" disabled={loading !== false} onClick={run}>
         {loading === "queued" ? "Queued…" : loading ? "Checking…" : "Check vitals"}
       </Button>
       {status && !setHeaderStatus && (
@@ -306,7 +306,7 @@ export function IndexCheckButton({ siteId }: { siteId: string }) {
     <div className="space-y-3">
       <Button
         size="sm"
-        variant="outline"
+        variant="secondary"
         disabled={loading}
         onClick={run}
       >
@@ -314,7 +314,7 @@ export function IndexCheckButton({ siteId }: { siteId: string }) {
       </Button>
       {reauthRequired && (
         <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-bg p-3">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+          <AlertIcon className="mt-0.5 shrink-0 text-warning" />
           <div className="text-sm">
             <p className="text-muted-foreground">
               Your Google connection expired.{" "}
@@ -352,13 +352,13 @@ export function ExportLinks({ siteId }: { siteId: string }) {
     <div className="flex flex-wrap gap-2">
       <a
         href={`/api/sites/${siteId}/export?type=keywords`}
-        className={buttonVariants({ variant: "outline", size: "sm" })}
+        className={buttonVariants({ variant: "secondary", size: "sm" })}
       >
         Export keywords CSV
       </a>
       <a
         href={`/api/sites/${siteId}/export?type=pages`}
-        className={buttonVariants({ variant: "outline", size: "sm" })}
+        className={buttonVariants({ variant: "secondary", size: "sm" })}
       >
         Export pages CSV
       </a>

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
+import { dataAsOf } from "@/lib/data-as-of";
 import { DeleteSiteButton } from "@/components/sites/delete-site-button";
 import { BingSiteSection } from "@/components/settings/bing-site-section";
 import { formatDay } from "@/lib/format";
@@ -48,6 +49,7 @@ export default async function SettingsPage({ params }: Props) {
       <PageHeader
         title="Site settings"
         description={`Configuration and stored data for ${site.domain}. API keys and Google live in Settings and apply to all sites.`}
+        slot={{ kind: "as-of", date: await dataAsOf.gsc(siteId) }}
       />
 
       <div className="space-y-6">

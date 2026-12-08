@@ -138,7 +138,7 @@ describe("ConnectionsSection", () => {
     expect(html).not.toContain("<form");
   });
 
-  it("uses mono uppercase buttons with one primary, enabled while the form is empty", () => {
+  it("uses Inter sentence-case buttons with one primary, enabled while the form is empty", () => {
     const html = renderToStaticMarkup(
       <ConnectionsSection google={GOOGLE} initialStatus={NONE} initialOpen="dataforseo" />
     );
@@ -148,7 +148,7 @@ describe("ConnectionsSection", () => {
       label: m[2].replace(/<[^>]+>/g, ""),
     }));
     expect(buttons.map((b) => b.label)).toEqual(["Save", "Test connection", "Cancel"]);
-    expect(buttons.every((b) => b.attrs.includes("mono-button"))).toBe(true);
+    expect(buttons.every((b) => b.attrs.includes("font-sans") && !/mono|uppercase/.test(b.attrs))).toBe(true);
     expect(buttons.filter((b) => b.attrs.includes("bg-button-primary"))).toHaveLength(1);
     expect(buttons[0].attrs).toContain('type="submit"');
     expect(buttons[0].attrs).not.toMatch(/\sdisabled=""/);

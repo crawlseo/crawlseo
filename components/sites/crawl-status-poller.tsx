@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { LoaderCircleIcon } from "@/components/icons";
 import { fetchJob, isFinished, isSettled, pendingNote, type JobView } from "@/lib/jobs/client";
 import { CrawlFailedNotice } from "./crawl-failed-notice";
 
@@ -58,7 +58,7 @@ export function CrawlStatusPoller({ jobId, status }: { jobId: string; status: "Q
   return (
     <div role="status"
       className="mb-6 flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 px-5 py-4">
-      <Loader2 className="size-5 animate-spin text-brand-500" aria-hidden />
+      <LoaderCircleIcon className="animate-spin text-brand-500" aria-hidden />
       <div>
         <p className="text-sm font-medium text-text-strong">
           {queued ? "Crawl queued" : "Crawl in progress…"}

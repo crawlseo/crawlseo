@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { ArrowUpRight, X } from "lucide-react";
+import { ArrowUpRightIcon, CloseIcon } from "@/components/icons";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -77,7 +77,7 @@ export function CloudPromo() {
         className={cn(buttonVariants({ size: "sm" }), "mt-1 h-9 w-full")}
       >
         See crawlseo.cloud
-        <ArrowUpRight aria-hidden />
+        <ArrowUpRightIcon aria-hidden />
         <span className="sr-only">(opens in a new tab)</span>
       </a>
       <button
@@ -86,7 +86,7 @@ export function CloudPromo() {
         onClick={hide}
         className="absolute top-0 right-0 flex size-11 items-center justify-center rounded-xl text-ink-text/70 transition-colors hover:text-ink-text"
       >
-        <X className="size-4" aria-hidden />
+        <CloseIcon aria-hidden />
       </button>
     </aside>
   );

@@ -68,7 +68,7 @@ export function PagesTable({
         <SearchField value={search} onChange={setSearch} placeholder="Filter by URL..." />
 
         <label className="flex flex-col gap-1">
-          <span className="mono-label text-[11px] text-muted-foreground">
+          <span className="text-caption font-medium text-muted-foreground">
             Position
           </span>
           <select
@@ -85,7 +85,7 @@ export function PagesTable({
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="mono-label text-[11px] text-muted-foreground">
+          <span className="text-caption font-medium text-muted-foreground">
             Min clicks
           </span>
           <input
@@ -99,7 +99,7 @@ export function PagesTable({
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="mono-label text-[11px] text-muted-foreground">
+          <span className="text-caption font-medium text-muted-foreground">
             Min impressions
           </span>
           <input
@@ -133,7 +133,7 @@ export function PagesTable({
               : `https://${domain}${page.url.startsWith("/") ? "" : "/"}${page.url}`;
 
             return (
-              <tr key={page.url} className="transition-colors hover:bg-bg-soft">
+              <tr key={page.url} className="transition-colors hover:bg-surface-hover">
                 <td className="max-w-xl px-4 py-[11px]">
                   <a
                     href={href}

@@ -22,6 +22,8 @@ import {
   getCrawlPageStats,
   getCrawlRobotsReport,
 } from "@/lib/crawler/page-stats";
+import { Pill } from "@/components/ui/pill";
+import { tableClasses } from "@/components/ui/table";
 
 const ISSUE_ROWS = 200;
 
@@ -87,6 +89,8 @@ export default async function CrawlPage({ params, searchParams }: Props) {
     <div>
       <PageHeader
         title="Crawl / Audit"
+        description="Titles, links, sitemap and on-page content of every crawled page."
+        slot={{ kind: "as-of", date: latest?.finishedAt ?? null }}
         meta={
           latest
             ? `Crawl ${crawledAt} · ${plural(pageStats.pages, "page")} crawled`
@@ -123,7 +127,7 @@ export default async function CrawlPage({ params, searchParams }: Props) {
                 Latest completed crawl · content avg {avgContentScore ?? "n/a"}/100
               </span>
               {noindexWarning && (
-                <span className="text-[12px] leading-[18px] text-warning">
+                <span className="text-caption text-warning">
                   Not a healthy result: most pages are noindex and not scored
                 </span>
               )}
@@ -175,8 +179,8 @@ export default async function CrawlPage({ params, searchParams }: Props) {
                             <td className="max-w-[260px] truncate px-4 py-3 font-data text-[12px]" title={issue.url}>
                               {pathOf(issue.url)}
                             </td>
-                            <td className="px-4 py-3 mono-label text-[11px] whitespace-nowrap text-muted-foreground">
-                              {issue.type.replace(/_/g, " ")}
+                            <td className="px-4 py-3 text-caption whitespace-nowrap text-muted-foreground">
+                              {issueTypeLabel(issue.type)}
                               {details?.kind === "orphan" ? " · orphan" : ""}
                             </td>
                           </tr>
@@ -203,12 +207,12 @@ export default async function CrawlPage({ params, searchParams }: Props) {
                 <span>Content score, average</span>
                 <span className="font-data text-text-strong">{avgContentScore ?? "n/a"}</span>
               </div>
-              <div className="flex justify-between gap-3 text-[13px]">
+              <div className="flex justify-between gap-3 text-small">
                 <span>noindex (not scored)</span>
                 <span className="font-data text-text-strong">{noindexCount}</span>
               </div>
               {noindexCount > 0 && (
-                <p className="text-[12px] leading-[18px] text-muted-foreground">
+                <p className="text-caption text-muted-foreground">
                   Pages with a noindex meta robots tag or X-Robots-Tag header are crawled and their
                   links followed, but they do not count toward the health score or the issues.
                   Check the list for a noindex you did not mean to set.
@@ -246,7 +250,13 @@ function plural(n: number, noun: string) {
   return `${n} ${n === 1 ? noun : `${noun}s`}`;
 }
 
-const th = "mono-label px-4 py-2.5 text-left text-[11px] font-normal text-muted-foreground";
+const th = tableClasses.th;
+
+/** BROKEN_LINK reads "Broken link": a label in sentence case, not a code. */
+function issueTypeLabel(type: string) {
+  const words = type.replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 function pathOf(url: string) {
   try {
@@ -259,16 +269,9 @@ function pathOf(url: string) {
 
 function SeverityChip({ severity }: { severity: string }) {
   return (
-    <span
-      className={cn(
-        "mono-label inline-flex rounded-md border px-2 py-0.5 text-[11px] whitespace-nowrap",
-        severity === "CRITICAL" && "border-danger/30 bg-danger-bg text-danger",
-        severity === "WARNING" && "border-warning/30 bg-warning-bg text-warning",
-        severity === "INFO" && "border-border text-text"
-      )}
-    >
-      {severity.toLowerCase()}
-    </span>
+    <Pill tone={severity === "CRITICAL" ? "danger" : severity === "WARNING" ? "warning" : "neutral"}>
+      {severity.charAt(0) + severity.slice(1).toLowerCase()}
+    </Pill>
   );
 }
 

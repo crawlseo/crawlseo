@@ -79,7 +79,7 @@ export function SavedKeywordsTable({
           footer={`Showing ${filtered.length} of ${rows.length} saved keywords · last 28 days aggregated · sorted by ${sortLabel(HEADERS, sort)}`}
         >
           {filtered.map((kw) => (
-            <tr key={kw.id} className="transition-colors hover:bg-bg-soft">
+            <tr key={kw.id} className="transition-colors hover:bg-surface-hover">
               <td className="px-4 py-3 font-medium text-text-strong">{kw.query}</td>
               <td className="max-w-xs truncate px-4 py-3 text-muted-foreground">
                 {kw.notes || "n/a"}

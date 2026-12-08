@@ -1,8 +1,9 @@
 "use client";
 
 import { useId, useState } from "react";
-import { CheckCircle2, Loader2, Mail } from "lucide-react";
+import { CircleCheckIcon, LoaderCircleIcon, MailIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { formatDay } from "@/lib/format";
 import type { EmailStatus, LastEmail } from "@/lib/email/status";
 
@@ -47,7 +48,7 @@ export function EmailSection({ initial }: { initial: EmailStatus }) {
 
   if (!status.enabled) {
     return (
-      <div className="panel p-5 text-[13px] leading-5 text-text">
+      <div className="panel p-5 text-small text-text">
         Alert emails are turned off on this server (<code className="font-data">ALERT_EMAILS_ENABLED=false</code>).
       </div>
     );
@@ -55,7 +56,7 @@ export function EmailSection({ initial }: { initial: EmailStatus }) {
 
   if (!status.configured) {
     return (
-      <div className="panel space-y-2 p-5 text-[13px] leading-5 text-text">
+      <div className="panel space-y-2 p-5 text-small text-text">
         <p>
           Email is not set up on this server. To send alerts by email, the server owner sets an SMTP server of their
           own in the environment and restarts the app:
@@ -124,16 +125,16 @@ export function EmailSection({ initial }: { initial: EmailStatus }) {
     >
       <div className="flex items-start gap-3.5">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-bg-soft text-text-strong">
-          <Mail className="size-4" aria-hidden />
+          <MailIcon aria-hidden />
         </span>
         <div className={`min-w-0 flex-1 space-y-3 ${FORM_MAX_WIDTH}`}>
-          <p className="text-[13px] leading-5 text-muted-foreground">
+          <p className="text-small text-muted-foreground">
             When alerts fire, this server emails them through its own SMTP server: plain text and simple HTML, with no
             tracking and no links except to this app. A failed email is retried a few times and never holds up a
             crawl or a sync.
           </p>
           <div>
-            <label htmlFor={`${id}-to`} className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label htmlFor={`${id}-to`} className="mb-1 block text-caption font-medium text-muted-foreground">
               Send to
             </label>
             <input
@@ -153,39 +154,30 @@ export function EmailSection({ initial }: { initial: EmailStatus }) {
               }}
               className={INPUT_CLASS}
             />
-            <p id={`${id}-to-help`} className="mt-1.5 text-xs leading-[18px] text-muted-foreground">
+            <p id={`${id}-to-help`} className="mt-1.5 text-caption text-muted-foreground">
               Up to 5 addresses, separated by commas.
             </p>
           </div>
-          <label className="flex items-center gap-2 text-[13px] text-text">
-            <input
-              type="checkbox"
-              name="on"
-              checked={on}
-              onChange={(e) => setOn(e.target.checked)}
-              className="size-4 accent-brand-500"
-            />
-            Email fired alerts
-          </label>
+          <Switch checked={on} onCheckedChange={setOn} label="Email fired alerts" />
 
           {message && (
             <p
               role={message.ok ? "status" : "alert"}
-              className={message.ok ? "flex items-center gap-1.5 text-xs text-success" : "text-xs text-danger"}
+              className={message.ok ? "flex items-center gap-1.5 text-caption text-success" : "text-caption text-danger"}
             >
-              {message.ok && <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />}
+              {message.ok && <CircleCheckIcon aria-hidden />}
               {message.text}
             </p>
           )}
-          {last && !message && <p className={last.ok ? "text-xs text-muted-foreground" : "text-xs text-danger"}>{last.text}</p>}
+          {last && !message && <p className={last.ok ? "text-caption text-muted-foreground" : "text-caption text-danger"}>{last.text}</p>}
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button type="submit" size="sm" disabled={busy !== null}>
-              {busy === "save" && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+              {busy === "save" && <LoaderCircleIcon className="animate-spin" aria-hidden />}
               Save
             </Button>
-            <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void call("test")}>
-              {busy === "test" && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+            <Button type="button" size="sm" variant="secondary" disabled={busy !== null} onClick={() => void call("test")}>
+              {busy === "test" && <LoaderCircleIcon className="animate-spin" aria-hidden />}
               Send test
             </Button>
           </div>

@@ -1,6 +1,7 @@
 import { getSitePeriodMetrics, formatCompact, formatCtr } from "@/lib/seo-metrics";
 import { signed } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Stat } from "@/components/ui/stat";
 
 interface MetricsProps {
   siteId: string;
@@ -8,9 +9,9 @@ interface MetricsProps {
 }
 
 /**
- * KPI card from the Overview board: label, mono value, and the change as a
- * one-line mono uppercase value. The page meta line already says which two
- * periods are compared, so the delta carries no words beyond its unit.
+ * KPI tile from the Overview board: the shared Stat, with the change under
+ * the value. The page meta line already says which two periods are compared,
+ * so the delta carries no words beyond its unit.
  */
 function MetricCard({
   label,
@@ -27,20 +28,20 @@ function MetricCard({
   const isFlat = !Number.isFinite(delta) || Math.abs(delta) < 0.05;
 
   return (
-    <div className="panel flex min-w-0 flex-col gap-2 px-5 py-[18px]">
-      <p className="text-[13px] leading-5 text-muted-foreground">{label}</p>
-      <p className="font-data text-[30px] leading-9 font-medium tracking-[-0.02em] text-text-strong">
-        {value}
-      </p>
-      <p
-        className={cn(
-          "mono-label truncate text-[12px] leading-4 whitespace-nowrap",
-          isFlat ? "text-muted-foreground" : delta > 0 ? "text-success" : "text-danger"
-        )}
-      >
-        {isFlat ? "No change" : deltaLabel}
-      </p>
-    </div>
+    <Stat
+      label={label}
+      value={value}
+      sub={
+        <span
+          className={cn(
+            "block truncate font-data whitespace-nowrap",
+            isFlat ? "text-muted-foreground" : delta > 0 ? "text-success" : "text-danger"
+          )}
+        >
+          {isFlat ? "No change" : deltaLabel}
+        </span>
+      }
+    />
   );
 }
 
@@ -50,7 +51,7 @@ export async function DashboardMetrics({ siteId, days = 28 }: MetricsProps) {
   const ctrPoints = (current.avgCtr - previous.avgCtr) * 100;
 
   return (
-    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <MetricCard
         label="Clicks"
         value={formatCompact(current.clicks)}

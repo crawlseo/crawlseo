@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { instanceOrigin } from "@/lib/instance-origin";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
+import { dataAsOf } from "@/lib/data-as-of";
 import { McpPageContent } from "@/components/mcp/mcp-page-content";
 
 interface Props {
@@ -27,6 +28,7 @@ export default async function McpPage({ params }: Props) {
       <PageHeader
         title="AI & MCP"
         description="Let your AI agent read your SEO data through the Model Context Protocol. Read-only."
+        slot={{ kind: "as-of", date: await dataAsOf.gsc(siteId) }}
       />
       <McpPageContent endpoint={`${origin}/mcp`} origin={origin} enabled={settings?.mcpEnabled ?? false} />
     </div>

@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { join, relative, resolve } from "path";
 import { describe, expect, it } from "vitest";
 
-// Icons are lucide-react components, not emoji or glyph characters in the markup. A glyph renders in
+// Icons are IconMCP components from components/icons/, not emoji or glyph characters in the markup. A glyph renders in
 // whatever font has it, at the text's size and baseline, and screen readers may read it out.
 // "→" stays allowed: it is running text ("Settings → API keys", "a → b" value changes).
 

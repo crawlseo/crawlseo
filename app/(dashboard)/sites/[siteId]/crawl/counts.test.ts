@@ -2,6 +2,9 @@ import type { PrismaClient } from "@prisma/client";
 import { renderToString } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+// The period comes from a cookie of the request; outside one, the default.
+vi.mock("@/lib/period-server", () => ({ getPeriod: async () => 28 }));
+
 // #56: the Crawl / Audit header said "42 pages crawled · 24 stored". The 42 was
 // the stored pagesFound, the 24 the length of a list capped at 200 rows, and
 // the table showed the first 100 of those as "Showing 100 of 100 pages". The
@@ -218,6 +221,21 @@ describe("Crawl / Audit page counts (#56)", () => {
     expect(overview).not.toContain("100/100");
   });
 
+  it("counts the same noindex pages in the filter, the links card and the warning: a redirect is not one", async () => {
+    // 20 fetched pages, 19 of them noindex, plus a 301 that carries noindex too.
+    // The filter used to say "noindex (20)" next to the warning's "19 of 20".
+    await crawlWithPages(20);
+    await db.auditPage.updateMany({ where: { crawlId: "c1", contentScore: { lt: 19 } }, data: { indexable: false } });
+    await db.auditPage.create({
+      data: { crawlId: "c1", url: "https://quilltab.app/blog/outdated-post", statusCode: 301, indexable: false, contentScore: 0 },
+    });
+    expect((await getCrawlPageStats(db, "c1")).noindex).toBe(19);
+    const html = await renderCrawl();
+    expect(html).toContain("19 of 20 pages are noindex.");
+    expect(html).toMatch(/role="radio"[^>]*>noindex \(19\)</);
+    expect(html).not.toContain("noindex (20)");
+  });
+
   it("no warning below 80% noindex", async () => {
     await crawlWithPages(100);
     await db.auditPage.updateMany({ where: { crawlId: "c1", contentScore: { lt: 79 } }, data: { indexable: false } });
@@ -229,6 +247,6 @@ describe("Crawl / Audit page counts (#56)", () => {
     await crawlWithPages(5);
     await db.auditPage.updateMany({ where: { crawlId: "c1" }, data: { indexable: false } });
     const html = text(renderToString(await CrawlPage({ ...params, searchParams: Promise.resolve({ pages: "noindex" }) })));
-    expect(html).toMatch(/aria-pressed="true"[^>]*>noindex/);
+    expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>noindex/);
   });
 });

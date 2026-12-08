@@ -28,6 +28,8 @@ export default async function DomainOverviewPage({ params }: Props) {
       <PageHeader
         title="Domain overview"
         description="Organic traffic, keyword rankings and backlink metrics."
+        // Read live from DataForSEO when you search.
+        slot={{ kind: "as-of", date: new Date() }}
       />
       <DomainOverviewClient
         siteId={siteId}

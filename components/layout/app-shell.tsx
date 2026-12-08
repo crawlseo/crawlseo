@@ -12,7 +12,7 @@ import { SiteSwitcher } from "@/components/sites/site-switcher";
 import { ALL_SITES_HREF } from "@/lib/site-routes";
 import { UserMenu } from "@/components/layout/user-menu";
 import type { AvailableUpdate } from "@/lib/update-check";
-import { PanelLeftClose, PanelLeftOpen, Menu, X } from "lucide-react";
+import { CloseIcon, CollapseLeftPanelIcon, ExpandLeftPanelIcon, MenuIcon } from "@/components/icons";
 
 export type ShellSite = { id: string; domain: string; dataThrough: string | null };
 
@@ -79,7 +79,7 @@ export function AppShell({ email, name, image, version, update, children, sites,
       );
 
   const sidebarContent = (
-    <div className={cn("flex min-h-full flex-col gap-[22px] py-5", collapsed ? "px-2" : "px-3")}>
+    <div className={cn("flex min-h-full flex-col gap-5 py-5", collapsed ? "px-2" : "px-3")}>
       <div className="flex flex-col gap-3.5">
         <div className={cn("flex items-center", collapsed ? "flex-col gap-3" : "justify-between")}>
           <Link
@@ -94,12 +94,12 @@ export function AppShell({ email, name, image, version, update, children, sites,
             onClick={toggleCollapsed}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="hidden size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-bg-section hover:text-text-strong md:flex"
+            className="hidden size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-text-strong md:flex"
           >
             {collapsed ? (
-              <PanelLeftOpen className="size-4" aria-hidden />
+              <ExpandLeftPanelIcon aria-hidden />
             ) : (
-              <PanelLeftClose className="size-4" aria-hidden />
+              <CollapseLeftPanelIcon aria-hidden />
             )}
           </button>
         </div>
@@ -112,7 +112,7 @@ export function AppShell({ email, name, image, version, update, children, sites,
         {showCloudPromo && !collapsed && <CloudPromo />}
 
         {!collapsed && (
-          <div className="flex flex-col gap-1 border-t border-border px-2.5 pt-3 text-[11px] leading-4 text-muted-foreground">
+          <div className="flex flex-col gap-1 border-t border-border px-2.5 pt-3 text-meta text-muted-foreground">
             <span className="mono-label">
               {dataThrough ? `GSC data through ${formatDay(dataThrough)}` : "No GSC data yet"}
             </span>
@@ -158,9 +158,9 @@ export function AppShell({ email, name, image, version, update, children, sites,
             type="button"
             onClick={() => setMobileOpen(false)}
             aria-label="Close menu"
-            className="flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-bg-section hover:text-text-strong"
+            className="flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-hover hover:text-text-strong"
           >
-            <X className="size-5" aria-hidden />
+            <CloseIcon aria-hidden />
           </button>
         </div>
         <div className="flex-1">{sidebarContent}</div>
@@ -169,7 +169,7 @@ export function AppShell({ email, name, image, version, update, children, sites,
       {/* Main content */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile top bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-bg px-3 md:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface-sidebar px-3 md:hidden">
           <Link
             href={ALL_SITES_HREF}
             aria-label="crawlseo"
@@ -181,13 +181,16 @@ export function AppShell({ email, name, image, version, update, children, sites,
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Open menu"
-            className="flex size-11 items-center justify-center rounded-md text-text-strong hover:bg-bg-section"
+            className="flex size-11 items-center justify-center rounded-md text-text-strong hover:bg-surface-hover"
           >
-            <Menu className="size-5" aria-hidden />
+            <MenuIcon aria-hidden />
           </button>
         </header>
 
-        <main className="mx-auto w-full max-w-[1600px] flex-1 px-5 py-6 md:px-10 md:py-8">{children}</main>
+        {/* One page layout: a centred column of --container-page on the tinted app background. */}
+        <main className="w-full flex-1 px-5 py-6 md:px-10 md:py-8">
+          <div className="mx-auto w-full max-w-page">{children}</div>
+        </main>
       </div>
     </div>
   );

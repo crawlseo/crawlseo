@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleDot, type LucideIcon } from "lucide-react";
+import { CircleDashedIcon, type IconComponent } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -12,30 +12,42 @@ export function illustrationSrc(illustration: string): string {
   return `${EMPTY_ILLUSTRATION_DIR}/${illustration.replace(/\.svg$/, "")}.svg`;
 }
 
+/**
+ * The one empty state: an icon or illustration, a title, one sentence, and at
+ * most one action. `compact` is the form inside a card or under a table.
+ */
 export function EmptyState({
   title,
   description,
   actionLabel,
   actionHref,
   action,
-  icon: Icon = CircleDot,
+  icon: Icon = CircleDashedIcon,
   illustration,
+  compact = false,
   className,
 }: {
   title: string;
-  description: string;
+  description: React.ReactNode;
   actionLabel?: string;
   actionHref?: string;
   /** A control in place of the link, such as a button that opens a dialog. */
   action?: React.ReactNode;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   /** Illustration file name or path; replaces the icon when set. */
   illustration?: string;
+  compact?: boolean;
   className?: string;
 }) {
   return (
-    <div className={cn("panel px-6 py-14 text-center", className)}>
-      {illustration ? (
+    <div
+      className={cn(
+        "flex flex-col items-center text-center",
+        compact ? "px-4 py-8" : "rounded-xl border border-border bg-surface-panel px-6 py-14",
+        className
+      )}
+    >
+      {illustration && !compact ? (
         // A plain <img>: a decorative static SVG needs no next/image optimisation.
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -46,21 +58,22 @@ export function EmptyState({
           height={116}
           loading="lazy"
           decoding="async"
-          className="mx-auto mb-4 h-[116px] w-40"
+          className="mb-4 h-[116px] w-40"
         />
       ) : (
-        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl border border-border bg-bg-soft text-text-strong">
-          <Icon className="size-5" aria-hidden />
-        </div>
+        <Icon size={32} className="mb-4 text-muted-foreground" />
       )}
-      <h3 className="text-atom-subheader font-medium text-text-strong">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-atom-body text-muted-foreground">{description}</p>
+      <h3 className="text-section font-semibold text-text-strong">{title}</h3>
+      <p className="mt-1 max-w-md text-small text-muted-foreground">{description}</p>
       {action ? (
-        <div className="mt-6 flex justify-center">{action}</div>
-      ) : actionLabel && actionHref && (
-        <Link href={actionHref} className={cn(buttonVariants(), "mt-6")}>
-          {actionLabel}
-        </Link>
+        <div className="mt-5 flex justify-center">{action}</div>
+      ) : (
+        actionLabel &&
+        actionHref && (
+          <Link href={actionHref} className={cn(buttonVariants({ variant: "primary" }), "mt-5")}>
+            {actionLabel}
+          </Link>
+        )
       )}
     </div>
   );
