@@ -48,10 +48,13 @@ export class UrlInspectionError extends Error {
 /**
  * Inspects a URL to check its index status
  */
+const INSPECT_TIMEOUT_MS = 30_000;
+
 export async function inspectUrl(
   userId: string,
   siteUrl: string,
-  inspectionUrl: string
+  inspectionUrl: string,
+  signal?: AbortSignal
 ): Promise<UrlInspectionResult> {
   const accessToken = await getAccessToken(userId);
 
@@ -65,6 +68,8 @@ export async function inspectUrl(
       inspectionUrl,
       siteUrl,
     }),
+    // Also covers reading the body: a stalled answer must not hold a job slot or a request.
+    signal: AbortSignal.any([AbortSignal.timeout(INSPECT_TIMEOUT_MS), ...(signal ? [signal] : [])]),
   });
 
   if (!response.ok) {
@@ -110,4 +115,27 @@ export async function getIndexStatus(
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether a Search Console property covers the URL: an sc-domain: property
+ * covers its host and every subdomain, on http and https; a URL-prefix
+ * property covers the URLs under it, compared in the same normalised form
+ * (lower-case host, punycode, no default port). A prefix stored without its
+ * trailing slash still ends at a path boundary: https://a.example/blog covers
+ * /blog, /blog/x and /blog?x, not https://a.example.org/ or /blogger.
+ */
+export function propertyCovers(property: string, url: URL): boolean {
+  if (property.startsWith("sc-domain:")) {
+    const domain = property.slice("sc-domain:".length).toLowerCase();
+    return url.hostname === domain || url.hostname.endsWith(`.${domain}`);
+  }
+  let base: string;
+  try {
+    base = new URL(property).href;
+  } catch {
+    return false;
+  }
+  if (!url.href.startsWith(base)) return false;
+  return base.endsWith("/") || /^([/?#]|$)/.test(url.href.slice(base.length));
 }

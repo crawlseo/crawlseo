@@ -15,6 +15,7 @@ import {
   formatBingTraffic,
   formatCrawlIssues,
   formatCrawls,
+  formatIndexStatus,
   formatKeywords,
   formatOpportunities,
   formatPages,
@@ -75,6 +76,7 @@ export const TOOL_NAMES = [
   "get_bing_pages",
   "get_saved_keywords",
   "inspect_url",
+  "get_index_status",
 ] as const;
 
 export function registerTools(server: McpServer, api: ApiClient): void {
@@ -378,6 +380,26 @@ export function registerTools(server: McpServer, api: ApiClient): void {
       run(async () => {
         const r = await api.get<Parameters<typeof formatUrlInspection>[0]>(`/sites/${encodeURIComponent(siteId)}/url-inspection`, { url });
         return formatUrlInspection(r);
+      })
+  );
+
+  server.registerTool(
+    "get_index_status",
+    {
+      title: "Index status",
+      description:
+        "Which pages of a site are on Google and which are not, as the scheduled index status check stored them: per page the state (indexed, not indexed, unknown), Google's reason (coverage state), when Google last crawled it, whether Google's canonical differs from the page's, when it was last inspected and since when it has been in this state, plus the recent changes (a page leaving or entering the index). It reads stored results, which can be a day or more old, and asks Google nothing; inspect_url is the live check for one page. Pages come from the site's sitemap, up to a daily inspection cap per site.",
+      inputSchema: {
+        siteId,
+        state: z.enum(["indexed", "not_indexed", "unknown"]).optional().describe("Only pages in this state. The counts always cover all pages"),
+        limit: z.number().int().min(1).max(1000).optional().default(100).describe("Most pages to return (default 100)"),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ siteId, state, limit }) =>
+      run(async () => {
+        const r = await api.get<Parameters<typeof formatIndexStatus>[0]>(`/sites/${encodeURIComponent(siteId)}/index-status`, { state, limit });
+        return formatIndexStatus(r);
       })
   );
 }

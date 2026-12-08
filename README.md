@@ -52,7 +52,7 @@ The app talks to outside services only in these cases:
 
 | Destination | When | What is sent | How to turn it off |
 |---|---|---|---|
-| Google (sign-in, Search Console, PageSpeed Insights) | When you sign in, connect Google, add a site or sync, run a vitals or index status check, inspect a URL through `/api/v1` or the MCP, or disconnect Google. Also on the schedule: a GSC sync per site each day and a vitals check per site each week, or as often as you set in Settings > Schedule | Requests for your own properties and pages | Don't run syncs, vitals or index status checks or URL inspections, or disconnect Google in Settings > Connections. For the schedule: vitals checks Off in Settings > Schedule, `SCHEDULE_GSC_SYNC_HOURS=0`, `SCHEDULE_VITALS_DAYS=0` or `SCHEDULER_ENABLED=false` |
+| Google (sign-in, Search Console, PageSpeed Insights) | When you sign in, connect Google, add a site or sync, run a vitals or index status check, inspect a URL through `/api/v1` or the MCP, or disconnect Google. Also on the schedule: a GSC sync and an index status check (URL Inspection of the sitemap URLs the latest crawl read, at most `INDEX_STATUS_DAILY_CAP` a day) per site each day and a vitals check per site each week, or as often as you set in Settings > Schedule | Requests for your own properties and pages | Don't run syncs, vitals or index status checks or URL inspections, or disconnect Google in Settings > Connections. For the schedule: vitals checks Off in Settings > Schedule, `SCHEDULE_GSC_SYNC_HOURS=0`, `SCHEDULE_INDEX_STATUS_HOURS=0`, `SCHEDULE_VITALS_DAYS=0` or `SCHEDULER_ENABLED=false` |
 | Bing Webmaster Tools | Only if you add your own Bing API key; then also a sync per site each day | Requests for your own Bing sites | Remove the key in Settings > Connections, or `SCHEDULE_BING_SYNC_HOURS=0` |
 | DataForSEO | Only if you add your own DataForSEO key | The keyword and domain queries you run, with the site's market (country and language) | Remove the key in Settings > Connections |
 | Google autocomplete | Keyword suggestions when DataForSEO is not set up | The seed keyword you typed, with the site's market language and country | Don't use keyword suggestions |
@@ -93,7 +93,7 @@ Pages marked noindex are crawled but not scored. A page counts as noindex when a
 
 ### 🤖 MCP server: AI agent integration
 
-9 read-only tools for AI agents such as Claude Code, over HTTP at `/mcp` or over stdio, with access keys from Settings. Query your Search Console data, crawl issues, Core Web Vitals and opportunities without leaving the terminal. See [MCP](#mcp).
+15 read-only tools for AI agents such as Claude Code, over HTTP at `/mcp` or over stdio, with access keys from Settings. Query your Search Console data, crawl issues, Core Web Vitals and opportunities without leaving the terminal. See [MCP](#mcp).
 
 <p align="center">
   <img src="docs/screenshots/mcp.png" alt="AI & MCP" width="800" />
@@ -193,6 +193,7 @@ Tested end to end with Claude Code.
 | `get_bing_pages` | Top pages in Bing, summed the same way |
 | `get_saved_keywords` | Your saved keywords with their notes and Search Console totals, for the last N days or a date range |
 | `inspect_url` | Google's URL Inspection of one page, asked of Google live: verdict and coverage, last crawl, fetch and robots.txt state, canonicals, sitemaps and referring pages |
+| `get_index_status` | Which pages are on Google and which are not, from the stored scheduled checks: reason, last Google crawl, since when, and recent changes. Asks Google nothing; `inspect_url` is the live check |
 
 The MCP talks only to your own instance, so it adds no outside service to [Your data stays yours](#your-data-stays-yours). `inspect_url` (and `GET /api/v1/sites/{siteId}/url-inspection?url=`) has your instance ask Google's URL Inspection API about that one URL (the Google row in that table); the result is not stored, and each call counts toward Google's URL Inspection quota for the property.
 
@@ -336,8 +337,13 @@ process died without stopping is taken back after `JOB_STALE_SECONDS`.
 
 **The schedule.** For every site the app queues a GSC sync and, with a Bing
 property and key, a Bing sync each day, then an alert evaluation after each
-sync. Each site also gets a crawl (with the page count of its last crawl) and a
-vitals check each week. After an upgrade, for a new site, or when crawls or
+sync. A site with a Search Console property also gets an index status check
+each day: Google's URL Inspection of the URLs in its sitemap, as its latest
+crawl read them, up to `INDEX_STATUS_DAILY_CAP` a day, never-inspected URLs
+first and then the oldest. A site with no sitemap gets no check; a URL that was
+on Google goes on being inspected after it leaves the sitemap, until Google
+drops it. Each site also gets a crawl (with the page count of its last crawl) and a vitals
+check each week. After an upgrade, for a new site, or when crawls or
 vitals checks are turned on (or a worker is added to a Vercel database), the
 first scheduled crawl and vitals check are spread over the first week, never
 sooner than a week after the site's last crawl or check, so none of these
@@ -578,6 +584,8 @@ There is no long-running process on Vercel, so:
 | `SCHEDULER_ENABLED` | No | Set to `false` to stop all scheduled jobs. Buttons keep working |
 | `SCHEDULE_GSC_SYNC_HOURS` | No | Hours between GSC syncs of a site (default `24`, `0` turns them off) |
 | `SCHEDULE_BING_SYNC_HOURS` | No | Hours between Bing syncs of a site (default `24`, `0` turns them off) |
+| `SCHEDULE_INDEX_STATUS_HOURS` | No | Hours between index status checks of a site (default `24`, `0` turns them off). Each check asks Google's URL Inspection about the URLs in the site's sitemap and keeps the answer, shown as a status column, a status filter (with "Dropped out") and the last crawl on the Pages page, and by the `get_index_status` tool. Docker only |
+| `INDEX_STATUS_DAILY_CAP` | No | Most pages one site has inspected per day (default `500`). Google allows 2000 a day per property |
 | `SCHEDULE_CRAWL_DAYS` | No | Days between scheduled crawls of a site (default `7`, `0` turns them off). Each user can set their own interval in Settings > Schedule; `0` here keeps crawls off for everyone. Docker only |
 | `SCHEDULE_VITALS_DAYS` | No | Days between scheduled vitals checks of a site (default `7`, `0` turns them off). Each user can set their own interval in Settings > Schedule; `0` here keeps them off for everyone. Docker only |
 | `ALERT_WEBHOOKS_ENABLED` | No | Set to `false` to turn alert webhooks off for the instance: nothing is sent and Settings shows no webhook form. See [Alert webhooks](#alert-webhooks) |

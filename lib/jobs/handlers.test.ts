@@ -8,6 +8,7 @@ import {
   CRAWL_JOB,
   getJobHandler,
   GSC_SYNC_JOB,
+  INDEX_STATUS_JOB,
   jobTypes,
   registerJobHandler,
   VITALS_JOB,
@@ -15,12 +16,13 @@ import {
 import { isPermanentJobError, JobError } from "./types";
 
 describe("job handler registry", () => {
-  it("registers the seven built-in types with their class and attempts", () => {
+  it("registers the eight built-in types with their class and attempts", () => {
     expect(BUILT_IN_JOB_HANDLERS.map((h) => [h.type, h.class, h.maxAttempts])).toEqual([
       [CRAWL_JOB, "LONG", 2],
       [VITALS_JOB, "LONG", 2],
       [GSC_SYNC_JOB, "SHORT", 3],
       [BING_SYNC_JOB, "SHORT", 3],
+      [INDEX_STATUS_JOB, "LONG", 2],
       [ALERTS_EVALUATE_JOB, "SHORT", 3],
       [ALERT_WEBHOOK_JOB, "SHORT", 5],
       [ALERT_EMAIL_JOB, "SHORT", 3],
@@ -29,7 +31,7 @@ describe("job handler registry", () => {
   });
 
   it("lists types per class from the registry", () => {
-    expect(jobTypes("LONG")).toEqual(expect.arrayContaining([CRAWL_JOB, VITALS_JOB]));
+    expect(jobTypes("LONG")).toEqual(expect.arrayContaining([CRAWL_JOB, VITALS_JOB, INDEX_STATUS_JOB]));
     expect(jobTypes("SHORT")).toEqual(expect.arrayContaining([GSC_SYNC_JOB, BING_SYNC_JOB, ALERTS_EVALUATE_JOB]));
     expect(jobTypes("LONG")).not.toContain(GSC_SYNC_JOB);
   });
@@ -53,6 +55,14 @@ describe("job handler registry", () => {
     expect(crawl.isPermanent(new Error("DNS lookup failed"))).toBe(true);
     expect(crawl.stopOnShutdown).toBe(true);
     expect(getJobHandler(VITALS_JOB)!.stopOnShutdown).toBeFalsy();
+  });
+
+  it("the index status check stops at once on shutdown (its work is saved per URL) and fails permanently only on a JobError marked so", () => {
+    const handler = getJobHandler(INDEX_STATUS_JOB)!;
+    expect(handler.stopOnShutdown).toBe(true);
+    expect(handler.isPermanent(new JobError("x", { code: "NO_ACCESS", permanent: true }))).toBe(true);
+    expect(handler.isPermanent(new JobError("x"))).toBe(false);
+    expect(handler.followUps).toBeUndefined();
   });
 
   it("only a JobError marked permanent is permanent by default", () => {

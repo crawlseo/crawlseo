@@ -17,6 +17,8 @@ import {
   type MetricHeader,
   type PositionFilter,
 } from "@/components/ui/data-table";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { formatDay } from "@/lib/format";
 
 const HEADERS: MetricHeader[] = [
   { label: "URL", sortKey: "url", defaultDir: "asc" },
@@ -26,41 +28,89 @@ const HEADERS: MetricHeader[] = [
   { label: "CTR", align: "right", sortKey: "ctr" },
 ];
 
+const INDEX_HEADERS: MetricHeader[] = [
+  { label: "Index status", sortKey: "indexRank", defaultDir: "asc" },
+  { label: "Last crawl", sortKey: "lastCrawlTime" },
+];
+
+/** Google's index status of the URL, as the scheduled check last stored it. */
+export type IndexState = "indexed" | "not_indexed" | "dropped" | "unknown";
+
+/** In the order the column sorts in: what needs a look first. */
+const INDEX_STATES: Record<IndexState, { label: string; tone: PillTone; rank: number }> = {
+  dropped: { label: "Dropped out", tone: "danger", rank: 0 },
+  not_indexed: { label: "Not indexed", tone: "warning", rank: 1 },
+  unknown: { label: "Unknown", tone: "muted", rank: 2 },
+  indexed: { label: "Indexed", tone: "success", rank: 3 },
+};
+
+type IndexFilter = "all" | IndexState;
+
 export interface PageRowData {
   url: string;
-  position: number;
-  clicks: number;
-  impressions: number;
-  ctr: number;
+  /** null: a sitemap URL out of the index, with no Search Console row in the period */
+  position: number | null;
+  clicks: number | null;
+  impressions: number | null;
+  ctr: number | null;
+  /** null: the index status check has not inspected this URL */
+  indexState: IndexState | null;
+  /** Google's coverageState */
+  reason: string | null;
+  /** ISO strings, serialized across the RSC boundary */
+  lastCrawlTime: string | null;
+  stateSince: string | null;
 }
+
+function indexTitle(r: PageRowData): string | undefined {
+  if (!r.indexState) return undefined;
+  const since = r.stateSince ? `, since ${formatDay(r.stateSince, { year: true })}` : "";
+  const before = r.indexState === "dropped" ? "Was indexed, now: " : "";
+  return `${before}${r.reason ?? "no reason given"}${since}`;
+}
+
+const Empty = () => <span className="text-text-faint">-</span>;
 
 export function PagesTable({
   rows,
   domain,
+  indexChecked,
 }: {
   rows: PageRowData[];
   domain: string;
+  /** When the index status check last ran; null hides its columns and filter. */
+  indexChecked: string | null;
 }) {
   const [search, setSearch] = useState("");
   const [position, setPosition] = useState<PositionFilter>("all");
   const [minClicks, setMinClicks] = useState("");
   const [minImpressions, setMinImpressions] = useState("");
+  const [indexFilter, setIndexFilter] = useState<IndexFilter>("all");
   const { sort, toggle } = useTableSort({ key: "clicks", dir: "desc" });
 
   const deferredSearch = useDeferredValue(search.trim().toLowerCase());
   const minClicksNum = parseMin(minClicks);
   const minImpressionsNum = parseMin(minImpressions);
 
+  const headers = indexChecked ? [...HEADERS, ...INDEX_HEADERS] : HEADERS;
+  const counts = useMemo(() => {
+    const c: Record<IndexState, number> = { dropped: 0, not_indexed: 0, unknown: 0, indexed: 0 };
+    for (const r of rows) if (r.indexState) c[r.indexState]++;
+    return c;
+  }, [rows]);
+
   const filtered = useMemo(() => {
     const out = rows.filter((p) => {
       if (deferredSearch && !p.url.toLowerCase().includes(deferredSearch)) return false;
-      if (!matchesPosition(p.position, position)) return false;
-      if (minClicksNum != null && p.clicks < minClicksNum) return false;
-      if (minImpressionsNum != null && p.impressions < minImpressionsNum) return false;
+      if (position !== "all" && (p.position == null || !matchesPosition(p.position, position))) return false;
+      if (minClicksNum != null && (p.clicks ?? 0) < minClicksNum) return false;
+      if (minImpressionsNum != null && (p.impressions ?? 0) < minImpressionsNum) return false;
+      if (indexFilter !== "all" && p.indexState !== indexFilter) return false;
       return true;
     });
-    return sortRows(out, sort);
-  }, [rows, deferredSearch, position, minClicksNum, minImpressionsNum, sort]);
+    const ranked = out.map((p) => ({ ...p, indexRank: p.indexState ? INDEX_STATES[p.indexState].rank : null }));
+    return sortRows(ranked, sort);
+  }, [rows, deferredSearch, position, minClicksNum, minImpressionsNum, indexFilter, sort]);
 
   return (
     <div className="space-y-3">
@@ -111,6 +161,26 @@ export function PagesTable({
             className={`${filterInputClass} w-24`}
           />
         </label>
+
+        {indexChecked && (
+          <label className="flex flex-col gap-1">
+            <span className="text-caption font-medium text-muted-foreground">
+              Index status
+            </span>
+            <select
+              value={indexFilter}
+              onChange={(e) => setIndexFilter(e.target.value as IndexFilter)}
+              className={`${filterInputClass} pr-8`}
+            >
+              <option value="all">All</option>
+              {(Object.keys(INDEX_STATES) as IndexState[]).map((k) => (
+                <option key={k} value={k}>
+                  {INDEX_STATES[k].label} ({counts[k]})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
       {filtered.length === 0 ? (
@@ -124,8 +194,8 @@ export function PagesTable({
         <MetricTable
           sort={sort}
           onSort={toggle}
-          headers={HEADERS}
-          footer={`Showing ${filtered.length} of ${rows.length} pages · sorted by ${sortLabel(HEADERS, sort)}`}
+          headers={headers}
+          footer={`Showing ${filtered.length} of ${rows.length} pages · sorted by ${sortLabel(headers, sort)}${indexChecked ? ` · index status checked ${indexChecked}` : ""}`}
         >
           {filtered.map((page) => {
             const href = page.url.startsWith("http")
@@ -145,17 +215,33 @@ export function PagesTable({
                   </a>
                 </td>
                 <td className="px-4 py-[11px] text-right">
-                  <PositionBadge position={page.position} />
+                  {page.position == null ? <Empty /> : <PositionBadge position={page.position} />}
                 </td>
                 <td className="px-4 py-[11px] text-right">
-                  <NumCell value={page.clicks} />
+                  {page.clicks == null ? <Empty /> : <NumCell value={page.clicks} />}
                 </td>
                 <td className="px-4 py-[11px] text-right">
-                  <NumCell value={page.impressions} />
+                  {page.impressions == null ? <Empty /> : <NumCell value={page.impressions} />}
                 </td>
                 <td className="px-4 py-[11px] text-right">
-                  <CtrCell ctr={page.ctr} />
+                  {page.ctr == null ? <Empty /> : <CtrCell ctr={page.ctr} />}
                 </td>
+                {indexChecked && (
+                  <>
+                    <td className="px-4 py-[11px]">
+                      {page.indexState ? (
+                        <Pill tone={INDEX_STATES[page.indexState].tone} title={indexTitle(page)}>
+                          {INDEX_STATES[page.indexState].label}
+                        </Pill>
+                      ) : (
+                        <Pill tone="gap">Not checked</Pill>
+                      )}
+                    </td>
+                    <td className="px-4 py-[11px] font-data text-[12px] whitespace-nowrap text-muted-foreground">
+                      {page.lastCrawlTime ? formatDay(page.lastCrawlTime, { year: true }) : page.indexState ? "Never" : <Empty />}
+                    </td>
+                  </>
+                )}
               </tr>
             );
           })}

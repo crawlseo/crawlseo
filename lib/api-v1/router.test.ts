@@ -113,6 +113,7 @@ describe("read-only", () => {
       "/sites/site-a/vitals",
       "/sites/site-a/opportunities",
       "/sites/site-a/saved-keywords",
+      "/sites/site-a/index-status",
       "/sites/site-a/bing/traffic",
       "/sites/site-a/bing/keywords",
       "/sites/site-a/bing/pages",
@@ -143,6 +144,7 @@ describe("user isolation", () => {
       "/sites/site-b/vitals",
       "/sites/site-b/opportunities",
       "/sites/site-b/saved-keywords",
+      "/sites/site-b/index-status",
       "/sites/site-b/url-inspection?url=https%3A%2F%2Fsecret-b.com%2F",
       "/sites/site-b/bing/traffic",
       "/sites/site-b/bing/keywords",
@@ -382,6 +384,85 @@ describe("saved keywords", () => {
     const r = (await body(await get("/sites/site-a/saved-keywords?startDate=2020-01-01&endDate=2020-01-31"))) as unknown as { savedKeywords: Saved[] };
     expect(r.savedKeywords.map((s) => s.clicks)).toEqual([null, null]);
     expect((await get("/sites/site-a/saved-keywords?days=0")).status).toBe(400);
+  });
+});
+
+describe("index status", () => {
+  type Status = { url: string; verdict: string | null; coverageState: string | null; stateSince: string; lastCrawlTime: string | null; googleCanonical: string | null };
+  type Result = {
+    counts: { indexed: number; notIndexed: number; unknown: number };
+    lastInspectedAt: string | null;
+    rows: Status[];
+    changes: { url: string; fromVerdict: string | null; toVerdict: string | null; toCoverageState: string | null; observedAt: string }[];
+  };
+  const status = async (query = "", key = f.keyA) => (await body(await get(`/sites/site-a/index-status${query}`, key))) as unknown as Result;
+
+  it("counts indexed (PASS), not indexed (any other verdict) and unknown (no verdict), and gives the last inspection", async () => {
+    const r = await status();
+    expect(r.counts).toEqual({ indexed: 1, notIndexed: 1, unknown: 1 });
+    expect(r.lastInspectedAt).toBe(daysAgo(1).toISOString());
+  });
+
+  it("rows come longest in their state first, with the stored fields", async () => {
+    const r = await status();
+    expect(r.rows.map((s) => s.url)).toEqual(["https://quilltab.app/", "https://quilltab.app/notes", "https://quilltab.app/odd"]);
+    expect(r.rows[1]).toMatchObject({
+      verdict: "NEUTRAL",
+      coverageState: "Crawled - currently not indexed",
+      stateSince: daysAgo(7).toISOString(),
+      lastCrawlTime: daysAgo(6).toISOString(),
+      googleCanonical: "https://quilltab.app/other",
+    });
+    expect(r.rows[2]).toMatchObject({ verdict: null, coverageState: null, lastCrawlTime: null });
+  });
+
+  it("state filters the rows, not the counts; limit applies after it", async () => {
+    for (const [state, urls] of [
+      ["indexed", ["https://quilltab.app/"]],
+      ["not_indexed", ["https://quilltab.app/notes"]],
+      ["unknown", ["https://quilltab.app/odd"]],
+      ["NOT_INDEXED", ["https://quilltab.app/notes"]],
+    ] as const) {
+      const r = await status(`?state=${state}`);
+      expect(r.rows.map((s) => s.url), state).toEqual(urls);
+      expect(r.counts, state).toEqual({ indexed: 1, notIndexed: 1, unknown: 1 });
+    }
+    expect((await status("?limit=2")).rows).toHaveLength(2);
+  });
+
+  it("lists the recent changes, newest first", async () => {
+    const { changes } = await status();
+    expect(changes).toMatchObject([
+      { url: "https://quilltab.app/notes", fromVerdict: "PASS", toVerdict: "NEUTRAL", toCoverageState: "Crawled - currently not indexed", observedAt: daysAgo(7).toISOString() },
+    ]);
+    const now = Date.now();
+    await db.indexStatusChange.createMany({
+      data: Array.from({ length: 60 }, (_, i) => ({ siteId: "site-a", url: `https://quilltab.app/p${i}`, toVerdict: "FAIL", observedAt: new Date(now - i * 60_000) })),
+    });
+    try {
+      const r = await status();
+      expect(r.changes).toHaveLength(50);
+      expect(r.changes[0].url).toBe("https://quilltab.app/p0");
+    } finally {
+      await db.indexStatusChange.deleteMany({ where: { url: { startsWith: "https://quilltab.app/p" } } });
+    }
+  });
+
+  it("a site with nothing stored has zero counts, and another user's rows never show", async () => {
+    await db.site.create({ data: { id: "site-empty", userId: "user-a", domain: "empty.quilltab.app" } });
+    try {
+      const r = (await body(await get("/sites/site-empty/index-status"))) as unknown as Result;
+      expect(r).toMatchObject({ counts: { indexed: 0, notIndexed: 0, unknown: 0 }, lastInspectedAt: null, rows: [], changes: [] });
+    } finally {
+      await db.site.delete({ where: { id: "site-empty" } });
+    }
+    expect(JSON.stringify(await status())).not.toContain("secret");
+  });
+
+  it("refuses a bad state or limit with 400", async () => {
+    for (const q of ["?state=gone", "?limit=0", "?limit=1001", "?limit=x"]) {
+      expect((await get(`/sites/site-a/index-status${q}`)).status, q).toBe(400);
+    }
   });
 });
 

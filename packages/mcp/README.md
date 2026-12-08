@@ -55,6 +55,7 @@ Serves streamable HTTP on `http://127.0.0.1:3333/mcp` and a health check on `/he
 | `get_bing_pages` | Top pages in Bing, summed the same way |
 | `get_saved_keywords` | Your saved keywords with their notes and Search Console totals, for the last N days or a date range |
 | `inspect_url` | Google's URL Inspection of one page, asked of Google live: verdict and coverage, last crawl, fetch and robots.txt state, canonicals, sitemaps and referring pages |
+| `get_index_status` | Which pages are on Google and which are not, from the instance's stored scheduled checks: reason, last Google crawl, since when, and recent changes. Asks Google nothing; `inspect_url` is the live check |
 
 ## License
 

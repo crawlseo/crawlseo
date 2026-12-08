@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isServerless, queueConfig, workerMode } from "./config";
+import { DAY, indexStatusDailyCap, isServerless, queueConfig, scheduleConfig, workerMode } from "./config";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -43,6 +43,24 @@ describe("queueConfig", () => {
         JOB_STALE_SECONDS: "-1",
       })
     ).toEqual({ longConcurrency: 3, shortConcurrency: 2, pollMs: 5000, shutdownGraceMs: 10_000, staleMs: 180_000 });
+  });
+});
+
+describe("scheduleConfig", () => {
+  it("checks the index status every 24 hours by default, 0 turns it off", () => {
+    expect(scheduleConfig({}).indexStatusMs).toBe(DAY);
+    expect(scheduleConfig({ SCHEDULE_INDEX_STATUS_HOURS: "12" }).indexStatusMs).toBe(12 * 3_600_000);
+    expect(scheduleConfig({ SCHEDULE_INDEX_STATUS_HOURS: "0" }).indexStatusMs).toBe(0);
+    expect(scheduleConfig({ SCHEDULE_INDEX_STATUS_HOURS: "x" }).indexStatusMs).toBe(DAY);
+  });
+});
+
+describe("indexStatusDailyCap", () => {
+  it("is 500 URLs per site unless a positive whole number is set", () => {
+    expect(indexStatusDailyCap({})).toBe(500);
+    expect(indexStatusDailyCap({ INDEX_STATUS_DAILY_CAP: "120" })).toBe(120);
+    expect(indexStatusDailyCap({ INDEX_STATUS_DAILY_CAP: "0" })).toBe(500);
+    expect(indexStatusDailyCap({ INDEX_STATUS_DAILY_CAP: "many" })).toBe(500);
   });
 });
 

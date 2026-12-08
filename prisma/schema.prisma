@@ -141,6 +141,9 @@ model Site {
   rankSnapshots RankSnapshot[]
   bingDaily     BingDaily[]
   bingWeekly    BingSearchWeekly[]
+  indexStatus   IndexStatus[]
+  indexChanges  IndexStatusChange[]
+  sitemap       SiteSitemap?
   jobs          Job[]
 
   @@unique([userId, domain])
@@ -243,6 +246,55 @@ model SavedKeyword {
 
   @@unique([siteId, query])
   @@index([siteId])
+}
+
+// ============ INDEX STATUS ============
+
+/// The site's sitemap URLs exactly as written, from its latest crawl that read a sitemap.
+model SiteSitemap {
+  siteId String   @id
+  urls   Json     // string[]
+  readAt DateTime
+
+  site   Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
+
+/// Google's index status of one URL, as of its latest inspection (the index-status job).
+model IndexStatus {
+  id              String    @id @default(cuid())
+  siteId          String
+  url             String
+  verdict         String?   // PASS, FAIL, NEUTRAL...; null when Google could not inspect the URL
+  coverageState   String?
+  indexingState   String?
+  lastCrawlTime   DateTime?
+  pageFetchState  String?
+  robotsTxtState  String?
+  googleCanonical String?
+  userCanonical   String?
+  inspectedAt     DateTime
+  stateSince      DateTime  // when verdict + coverageState were first seen as they are now
+
+  site            Site      @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, url])
+  @@index([siteId, inspectedAt])
+}
+
+/// A row each time a URL's verdict or coverageState changes; the first inspection writes none.
+model IndexStatusChange {
+  id                String   @id @default(cuid())
+  siteId            String
+  url               String
+  fromVerdict       String?
+  fromCoverageState String?
+  toVerdict         String?
+  toCoverageState   String?
+  observedAt        DateTime
+
+  site              Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, observedAt])
 }
 
 // ============ RANK TRACKING ============

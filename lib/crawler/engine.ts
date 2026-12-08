@@ -812,6 +812,29 @@ async function fetchRobotsTxt(origin: string, signal?: AbortSignal): Promise<Rob
   }
 }
 
+function parseSitemapLocs(xml: string): string[] {
+  return [...xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)].map((m) => m[1].trim());
+}
+
+const XML_ENTITIES: Record<string, string> = { amp: "&", apos: "'", quot: '"', lt: "<", gt: ">" };
+
+/** A sitemap URL as the site means it: XML's named and numeric entities decoded. */
+function decodeXmlEntities(loc: string): string {
+  return loc.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|apos|quot|lt|gt));/gi, (whole, dec, hex, name) => {
+    if (name) return XML_ENTITIES[name.toLowerCase()];
+    const code = dec ? Number(dec) : parseInt(hex, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+}
+
+/** Not push(...items): a sitemap is untrusted, and a very long spread overflows the call stack. */
+function appendAll(target: string[], items: string[]): void {
+  for (const item of items) target.push(item);
+}
+
+/** Most sitemap URLs kept per site for the index status check. */
+const MAX_KEPT_SITEMAP_URLS = 10_000;
+
 /**
  * /llms.txt or /llms-full.txt through the same path as any page: robots.txt,
  * pacing, MAX_REDIRECTS and timeouts from `hooks`. At most LLMS_MAX_BYTES
@@ -846,11 +869,8 @@ async function fetchLlmsFile(url: string, hooks: HopHooks): Promise<LlmsFile> {
 }
 
 function parseSitemapUrls(xml: string, base: string): string[] {
-  const locs = [...xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)].map((m) =>
-    m[1].trim()
-  );
   const out: string[] = [];
-  for (const loc of locs) {
+  for (const loc of parseSitemapLocs(xml)) {
     const n = normalizeUrl(loc, base);
     if (n) out.push(n);
   }
@@ -1123,7 +1143,7 @@ function progressRecorder(crawlId: string) {
 
 async function executeCrawl(
   crawlId: string,
-  _siteId: string,
+  siteId: string,
   seedUrl: string,
   origin: string,
   maxPages: number,
@@ -1188,6 +1208,10 @@ async function executeCrawl(
 
   /* ---- Sitemap discovery ---- */
   let sitemapUrls: string[] = [];
+  /** The sitemap's URLs as written: normalizeUrl drops a trailing slash, and Google only knows the exact URL. */
+  const exactSitemapUrls: string[] = [];
+  /** A urlset was read, even an empty one: its list replaces the one kept from before. */
+  let sitemapRead = false;
   // Sitemap: lines are free text; a malformed one is ignored, not fatal. One
   // that names a default location is checked (and counted) once.
   const sitemapCandidates = [
@@ -1236,10 +1260,16 @@ async function executeCrawl(
       const childSitemaps = parseSitemapUrls(xml, origin).slice(0, 5);
       for (const child of childSitemaps) {
         const childXml = await sitemapText(child);
-        if (childXml) sitemapUrls.push(...parseSitemapUrls(childXml, origin));
+        if (childXml) {
+          if (childXml.includes("<urlset")) sitemapRead = true;
+          appendAll(sitemapUrls, parseSitemapUrls(childXml, origin));
+          appendAll(exactSitemapUrls, parseSitemapLocs(childXml));
+        }
       }
     } else {
-      sitemapUrls.push(...parseSitemapUrls(xml, origin));
+      if (xml.includes("<urlset")) sitemapRead = true;
+      appendAll(sitemapUrls, parseSitemapUrls(xml, origin));
+      appendAll(exactSitemapUrls, parseSitemapLocs(xml));
     }
     if (sitemapUrls.length) break;
   }
@@ -1682,6 +1712,23 @@ async function executeCrawl(
   /* ---- Finalize crawl record ---- */
   // Count only the issues a user sees: not the summary or content score rows.
   const finalIssues = await countVisibleIssues(db, crawlId);
+
+  // For the index status check. A crawl that read no sitemap keeps the list
+  // from before; one that read an empty sitemap stores the empty list. A list
+  // that cannot be stored must not fail the crawl.
+  const keptSitemapUrls = [...new Set(exactSitemapUrls.map(decodeXmlEntities).filter((u) => isHttpUrl(u) && sameHost(u, seedUrl) && !/[\u0000-\u001f]/.test(u)))].slice(
+    0,
+    MAX_KEPT_SITEMAP_URLS
+  );
+  if (sitemapRead) {
+    await db.siteSitemap
+      .upsert({
+        where: { siteId },
+        create: { siteId, urls: keptSitemapUrls, readAt: new Date() },
+        update: { urls: keptSitemapUrls, readAt: new Date() },
+      })
+      .catch((err) => console.error(`[crawler] could not keep the sitemap URLs of site ${siteId}:`, err));
+  }
 
   await db.crawl.update({
     where: { id: crawlId },
