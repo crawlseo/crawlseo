@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { decrypt } from "@/lib/encryption";
+import { marketRequestFields, type DataForSeoMarket } from "./market";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -171,11 +172,14 @@ export async function testConnection(login: string, password: string): Promise<b
 // Keyword Research
 // ---------------------------------------------------------------------------
 
+/**
+ * Related keywords for a seed, in the site's market (`resolveMarket`): the
+ * volume, difficulty and CPC DataForSEO returns depend on it.
+ */
 export async function keywordResearch(
   userId: string,
   seed: string,
-  language?: string,
-  location?: number
+  market: DataForSeoMarket
 ): Promise<KeywordResult[] | null> {
   const creds = await getCredentials(userId);
   if (!creds) return null;
@@ -184,14 +188,7 @@ export async function keywordResearch(
     creds.login,
     creds.password,
     "/dataforseo_labs/google/related_keywords/live",
-    [
-    {
-      keyword: seed,
-      language_code: language || "en",
-      location_code: location || 2840, // US
-        limit: 50,
-      },
-    ]
+    [{ keyword: seed, ...marketRequestFields(market), limit: 50 }]
   );
 
   const items = data?.tasks?.[0]?.result?.[0]?.items;
@@ -214,9 +211,11 @@ export async function keywordResearch(
 // Domain Overview
 // ---------------------------------------------------------------------------
 
+/** Organic metrics of a domain in the site's market (`resolveMarket`). */
 export async function domainOverview(
   userId: string,
-  domain: string
+  domain: string,
+  market: DataForSeoMarket
 ): Promise<DomainOverviewResult | null> {
   const creds = await getCredentials(userId);
   if (!creds) return null;
@@ -225,9 +224,7 @@ export async function domainOverview(
     creds.login,
     creds.password,
     "/dataforseo_labs/google/domain_rank_overview/live",
-    [
-      { target: domain, language_code: "en", location_code: 2840 },
-    ]
+    [{ target: domain, ...marketRequestFields(market) }]
   );
 
   const item = data?.tasks?.[0]?.result?.[0];
@@ -244,6 +241,9 @@ export async function domainOverview(
 
 // ---------------------------------------------------------------------------
 // Backlinks Overview
+//
+// The Backlinks API has no market: links are links in every country, and its
+// endpoints take no location_code or language_code.
 // ---------------------------------------------------------------------------
 
 export async function backlinksOverview(

@@ -3,6 +3,18 @@
 Notable changes per release. Releases before 0.3.3 are described on the
 [releases page](https://github.com/crawlseo/crawlseo/releases).
 
+## Unreleased
+
+### Added
+
+- **Per-site market for DataForSEO (#117).** Site settings has a Market
+  section: a country and language from the list DataForSEO Labs supports,
+  shipped in the repo (`lib/dataforseo/markets-data.ts`, regenerated with
+  `scripts/gen-dataforseo-markets.mjs`). Keyword research and domain overview
+  send the site's `location_code` and `language_code`, and the Autocomplete
+  fallback asks in the same language and country. Results name the market
+  they are for. Existing sites keep United States / English.
+
 ## 0.4.0 (2026-12-08)
 
 v0.4.0: new design system, IconMCP icons, consistent page header, llms.txt

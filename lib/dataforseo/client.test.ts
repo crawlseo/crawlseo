@@ -54,7 +54,16 @@ vi.mock("@/lib/encryption", () => ({
   decrypt: (s: string) => s,
 }));
 
-import { keywordResearch } from "./client";
+import {
+  backlinksOverview,
+  backlinksProfile,
+  domainOverview,
+  keywordResearch,
+} from "./client";
+import { resolveMarket } from "./market";
+
+const US = resolveMarket(null);
+const SWEDEN = resolveMarket({ marketCountry: "SE", marketLanguage: "sv" });
 
 describe("keywordResearch difficulty path", () => {
   beforeEach(() => {
@@ -69,11 +78,62 @@ describe("keywordResearch difficulty path", () => {
   });
 
   it("reads difficulty from keyword_properties, where DataForSEO returns it", async () => {
-    const results = await keywordResearch("user-1", "keyword research");
+    const results = await keywordResearch("user-1", "keyword research", US);
     expect(results).not.toBeNull();
     expect(results?.[0].keyword).toBe("keyword research");
     expect(results?.[0].volume).toBe(246000);
     // The API sends difficulty under keyword_properties (88), not keyword_info
     expect(results?.[0].difficulty).toBe(88);
+  });
+});
+
+// Every DataForSEO request that takes a market carries the site's, never a
+// hard-coded one. No real call is made: fetch is a mock that records bodies.
+describe("the market each request carries", () => {
+  const bodies: Array<{ url: string; body: Record<string, unknown> }> = [];
+
+  beforeEach(() => {
+    bodies.length = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        const [task] = JSON.parse(String(init.body));
+        bodies.push({ url, body: task });
+        return { ok: true, status: 200, json: async () => RAW_RESPONSE };
+      })
+    );
+  });
+
+  it("keyword research (related keywords) sends the site's location and language", async () => {
+    await keywordResearch("user-1", "kaffe", SWEDEN);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0].url).toBe("https://api.dataforseo.com/v3/dataforseo_labs/google/related_keywords/live");
+    expect(bodies[0].body).toEqual({ keyword: "kaffe", location_code: 2752, language_code: "sv", limit: 50 });
+  });
+
+  it("domain rank overview sends the site's location and language", async () => {
+    await domainOverview("user-1", "example.se", SWEDEN);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0].url).toBe("https://api.dataforseo.com/v3/dataforseo_labs/google/domain_rank_overview/live");
+    expect(bodies[0].body).toEqual({ target: "example.se", location_code: 2752, language_code: "sv" });
+  });
+
+  it("a site with no market sends United States / English, as before", async () => {
+    await keywordResearch("user-1", "coffee", US);
+    await domainOverview("user-1", "example.com", US);
+    expect(bodies.map((b) => [b.body.location_code, b.body.language_code])).toEqual([
+      [2840, "en"],
+      [2840, "en"],
+    ]);
+  });
+
+  it("backlinks requests take no market: the Backlinks API has none", async () => {
+    await backlinksOverview("user-1", "example.se");
+    await backlinksProfile("user-1", "example.se");
+    expect(bodies).toHaveLength(2);
+    for (const { body } of bodies) {
+      expect(body).not.toHaveProperty("location_code");
+      expect(body).not.toHaveProperty("language_code");
+    }
   });
 });
