@@ -584,7 +584,7 @@ There is no long-running process on Vercel, so:
 | `SCHEDULER_ENABLED` | No | Set to `false` to stop all scheduled jobs. Buttons keep working |
 | `SCHEDULE_GSC_SYNC_HOURS` | No | Hours between GSC syncs of a site (default `24`, `0` turns them off) |
 | `SCHEDULE_BING_SYNC_HOURS` | No | Hours between Bing syncs of a site (default `24`, `0` turns them off) |
-| `SCHEDULE_INDEX_STATUS_HOURS` | No | Hours between index status checks of a site (default `24`, `0` turns them off). Each check asks Google's URL Inspection about the URLs in the site's sitemap and keeps the answer, shown on the Indexing page and by the `get_index_status` tool. Docker only |
+| `SCHEDULE_INDEX_STATUS_HOURS` | No | Hours between index status checks of a site (default `24`, `0` turns them off). Each check asks Google's URL Inspection about the URLs in the site's sitemap and keeps the answer, shown as a status column, a status filter (with "Dropped out") and the last crawl on the Pages page, and by the `get_index_status` tool. Docker only |
 | `INDEX_STATUS_DAILY_CAP` | No | Most pages one site has inspected per day (default `500`). Google allows 2000 a day per property |
 | `SCHEDULE_CRAWL_DAYS` | No | Days between scheduled crawls of a site (default `7`, `0` turns them off). Each user can set their own interval in Settings > Schedule; `0` here keeps crawls off for everyone. Docker only |
 | `SCHEDULE_VITALS_DAYS` | No | Days between scheduled vitals checks of a site (default `7`, `0` turns them off). Each user can set their own interval in Settings > Schedule; `0` here keeps them off for everyone. Docker only |

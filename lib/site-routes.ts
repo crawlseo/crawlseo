@@ -10,7 +10,6 @@ export const SITE_SUB_PAGES = [
   "keywords",
   "saved-keywords",
   "pages",
-  "indexing",
   "crawl",
   "vitals",
   "opportunities",
