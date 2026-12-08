@@ -387,6 +387,9 @@ enum IssueType {
   SLOW_PAGE             // Load time > 3s
   MIXED_CONTENT         // HTTP resources on HTTPS page
   LARGE_PAGE            // Page size > 3MB
+  LLMS_TXT_INVALID      // /llms.txt answers 200 but is not a file (HTML, stub, robots.txt)
+  LLMS_TXT_INCOMPLETE   // /llms.txt has no H1 or no links
+  LLMS_FULL_DUPLICATE   // /llms-full.txt is within 5% of llms.txt's size
 }
 
 enum IssueSeverity {
