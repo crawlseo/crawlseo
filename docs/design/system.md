@@ -5,7 +5,7 @@ One token set and one component per job, for every screen of crawlseo. Light onl
 - Tokens: `app/globals.css` (the `@theme inline` block maps Tailwind utilities onto the raw values in `:root`).
 - Components: `components/ui/`.
 - Guards: `app/design-system.test.ts` (one button, no mono on buttons, no colour outside the theme, IconMCP icons at one size, one icon per nav item), `app/page-header.test.tsx` (the shared header on every dashboard page) and `app/theme.test.ts` (light only, fonts).
-- Brand values come from crawlseo.cloud, the project site.
+- The logo is in `docs/brand/`; colours and type are the tokens below.
 
 ## Tokens
 
