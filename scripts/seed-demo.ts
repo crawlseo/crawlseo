@@ -7,6 +7,10 @@
  * Usage:
  *   npx tsx scripts/seed-demo.ts          # seed
  *   npx tsx scripts/seed-demo.ts --clean  # remove demo data only
+ *   npx tsx scripts/seed-demo.ts --seed=7 # another set of numbers
+ *
+ * The numbers come from a seeded generator: the same seed writes the same
+ * data, so screenshots and browser checks are repeatable.
  *
  * The script attaches to the first user it finds (you must be signed in
  * at least once). To target a specific user pass --email=you@example.com.
@@ -26,11 +30,24 @@ const OLD_DEMO_DOMAINS = ["acme.com"];
 // Helpers
 // -------------------------------------------------------------------------
 
+// A seeded generator (mulberry32), so every run writes the same numbers and
+// the browser checks in CI see the same pages each time. --seed=<number>
+// gives another data set.
+const DEFAULT_SEED = 20260101;
+const seedFlag = process.argv.find((a) => a.startsWith("--seed="));
+let seedState = (seedFlag ? Number(seedFlag.slice("--seed=".length)) || DEFAULT_SEED : DEFAULT_SEED) >>> 0;
+function random() {
+  seedState = (seedState + 0x6d2b79f5) >>> 0;
+  let t = seedState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
 function rand(min: number, max: number) {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
+  return Math.floor(random() * (max - min + 1)) + min;
 }
 function randf(min: number, max: number, decimals = 2) {
-  return parseFloat((Math.random() * (max - min) + min).toFixed(decimals));
+  return parseFloat((random() * (max - min) + min).toFixed(decimals));
 }
 function pick<T>(arr: T[]): T {
   return arr[rand(0, arr.length - 1)];
