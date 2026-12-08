@@ -1,14 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Search,
-  Loader2,
-  Bookmark,
-  Check,
-  AlertTriangle,
-  Settings,
-} from "lucide-react";
+import { AlertIcon, BookmarkIcon, CheckIcon, LoaderCircleIcon, SearchIcon } from "@/components/icons";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -85,7 +78,7 @@ export function KeywordResearchClient({
       {/* Autocomplete fallback banner */}
       {!hasDataForSEO && (
         <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning-bg p-4">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+          <AlertIcon className="mt-0.5 shrink-0 text-warning" />
           <div className="text-sm">
             <p className="font-medium text-text-strong">
               Limited data: Google Autocomplete only
@@ -107,7 +100,7 @@ export function KeywordResearchClient({
       {/* Search input */}
       <form onSubmit={handleSearch} className="flex gap-2">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
             value={query}
@@ -122,9 +115,9 @@ export function KeywordResearchClient({
           className={buttonVariants()}
         >
           {loading ? (
-            <Loader2 className="size-4 animate-spin" />
+            <LoaderCircleIcon className="animate-spin" />
           ) : (
-            <Search className="size-4" />
+            <SearchIcon />
           )}
           Research
         </button>
@@ -172,7 +165,7 @@ export function KeywordResearchClient({
                   return (
                     <tr
                       key={result.keyword}
-                      className="border-b border-border transition-colors hover:bg-bg-soft"
+                      className="border-b border-border transition-colors hover:bg-surface-hover"
                     >
                       <td className="max-w-md px-4 py-3">
                         <span className="font-medium text-text-strong">
@@ -201,14 +194,14 @@ export function KeywordResearchClient({
                         >
                           {isSaved ? (
                             <>
-                              <Check className="size-3 text-success" />
+                              <CheckIcon className="text-success" />
                               Saved
                             </>
                           ) : isSaving ? (
-                            <Loader2 className="size-3 animate-spin" />
+                            <LoaderCircleIcon className="animate-spin" />
                           ) : (
                             <>
-                              <Bookmark className="size-3" />
+                              <BookmarkIcon />
                               Save
                             </>
                           )}
@@ -230,7 +223,7 @@ export function KeywordResearchClient({
       {/* Empty state after search */}
       {!loading && results.length === 0 && source !== null && (
         <div className="panel flex flex-col items-center py-12 text-center">
-          <Search className="size-10 text-text-faint" />
+          <SearchIcon size={32} className="text-text-faint" />
           <p className="mt-3 font-medium text-text-strong">No results found</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Try a different seed keyword

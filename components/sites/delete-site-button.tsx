@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Trash2 } from "lucide-react";
+import { TrashIcon } from "@/components/icons";
 
 export function DeleteSiteButton({
   siteId,
@@ -31,8 +31,8 @@ export function DeleteSiteButton({
 
   if (!confirming) {
     return (
-      <Button variant="destructive" size="sm" onClick={() => setConfirming(true)}>
-        <Trash2 className="size-3.5" />
+      <Button variant="danger" size="sm" onClick={() => setConfirming(true)}>
+        <TrashIcon />
         Delete site
       </Button>
     );
@@ -44,7 +44,7 @@ export function DeleteSiteButton({
         Delete <strong>{domain}</strong> and all data?
       </p>
       <Button
-        variant="destructive"
+        variant="danger"
         size="sm"
         onClick={handleDelete}
         disabled={loading}

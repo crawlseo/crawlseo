@@ -28,6 +28,8 @@ export default async function BacklinksPage({ params }: Props) {
       <PageHeader
         title="Backlinks"
         description="Your backlink profile, referring domains and anchor text."
+        // Read live from DataForSEO when you search.
+        slot={{ kind: "as-of", date: new Date() }}
       />
       <BacklinksClient
         siteId={siteId}

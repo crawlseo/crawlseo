@@ -65,7 +65,7 @@ export function VitalsTable({ rows }: { rows: VitalsRowData[] }) {
           footer={`Showing ${filtered.length} of ${rows.length} reports · sorted by ${sortLabel(HEADERS, sort)}`}
         >
           {filtered.map((r) => (
-            <tr key={r.id} className="hover:bg-bg-soft">
+            <tr key={r.id} className="hover:bg-surface-hover">
               <td className="max-w-xs truncate px-4 py-2.5 font-medium" title={r.url}>
                 {r.url}
               </td>

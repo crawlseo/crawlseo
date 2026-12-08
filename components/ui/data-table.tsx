@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
+import { ChevronDownIcon, ChevronsUpDownIcon, ChevronUpIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { positionBand, formatPosition, formatCtr } from "@/lib/seo-metrics";
+import { tableClasses } from "@/components/ui/table";
 
 export function PositionBadge({ position }: { position: number }) {
   const band = positionBand(position);
   return (
     <span
       className={cn(
-        "inline-flex min-w-12 items-center justify-center rounded-md px-2 py-0.5 font-data text-[12px]",
+        "inline-flex min-w-12 items-center justify-center rounded-md px-2 py-0.5 font-data text-caption",
         band === "top3" && "rank-top3",
         band === "top10" && "rank-top10",
         band === "top20" && "rank-top20",
@@ -86,9 +87,9 @@ export function MetricTable({
   return (
     <div className="panel overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] text-[13px]">
+        <table className={cn(tableClasses.table, "min-w-[640px]")}>
           <thead>
-            <tr className="border-b border-border">
+            <tr className={tableClasses.head}>
               {headers.map((h) => {
                 const sortable = h.sortKey != null && onSort != null;
                 const active = sortable && sort?.key === h.sortKey;
@@ -98,17 +99,14 @@ export function MetricTable({
                     aria-sort={
                       active ? (sort!.dir === "asc" ? "ascending" : "descending") : undefined
                     }
-                    className={cn(
-                      "mono-label px-4 py-2.5 text-[11px] font-normal text-muted-foreground",
-                      h.align === "right" ? "text-right" : "text-left"
-                    )}
+                    className={cn(tableClasses.th, h.align === "right" ? "text-right" : "text-left")}
                   >
                     {sortable ? (
                       <button
                         type="button"
                         onClick={() => onSort!(h.sortKey!, h.defaultDir)}
                         className={cn(
-                          "mono-label inline-flex items-center gap-1 transition-colors hover:text-text-strong",
+                          "inline-flex items-center gap-1 font-medium transition-colors hover:text-text-strong",
                           active && "text-text-strong"
                         )}
                         title={`Sort by ${h.label}`}
@@ -116,12 +114,12 @@ export function MetricTable({
                         {h.label}
                         {active ? (
                           sort!.dir === "asc" ? (
-                            <ChevronUp className="size-3" aria-hidden />
+                            <ChevronUpIcon aria-hidden />
                           ) : (
-                            <ChevronDown className="size-3" aria-hidden />
+                            <ChevronDownIcon aria-hidden />
                           )
                         ) : (
-                          <ChevronsUpDown className="size-3 text-text-faint" aria-hidden />
+                          <ChevronsUpDownIcon className="text-text-faint" aria-hidden />
                         )}
                       </button>
                     ) : (
@@ -132,20 +130,18 @@ export function MetricTable({
               })}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border-soft">{children}</tbody>
+          <tbody className={tableClasses.body}>{children}</tbody>
         </table>
       </div>
       {footer && (
-        <div className="border-t border-border bg-bg-soft px-4 py-3 text-[12px] text-muted-foreground">
-          {footer}
-        </div>
+        <div className={tableClasses.footer}>{footer}</div>
       )}
     </div>
   );
 }
 
 export const filterInputClass =
-  "h-[38px] rounded-md border border-border bg-bg-section px-3 text-[14px] text-text-strong placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none";
+  "h-9 rounded-md border border-border bg-bg-section px-3 text-[14px] text-text-strong placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none";
 
 /** Shared search field used above every metric table. */
 export function SearchField({
@@ -159,9 +155,7 @@ export function SearchField({
 }) {
   return (
     <label className="flex min-w-56 flex-1 flex-col gap-1">
-      <span className="mono-label text-[11px] text-muted-foreground">
-        Search
-      </span>
+      <span className="text-caption font-medium text-muted-foreground">Search</span>
       <input
         type="search"
         value={value}

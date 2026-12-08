@@ -3,6 +3,8 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Pill } from "@/components/ui/pill";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   MetricTable,
   useTableSort,
@@ -43,11 +45,23 @@ export interface CrawledPageRowData {
 export type IndexFilter = "all" | "indexable" | "noindex";
 
 /**
- * Kept out of the audit: noindex and not broken. Mirrors NOINDEX_PAGE in
- * lib/crawler/page-stats.ts.
+ * A noindex page: fetched (2xx) and noindex. Mirrors NOINDEX_PAGE in
+ * lib/crawler/page-stats.ts, so the filter counts the pages the site-wide
+ * warning counts. A redirect is not one.
  */
 export function isNoindexRow(r: Pick<CrawledPageRowData, "indexable" | "statusCode">): boolean {
-  return !r.indexable && r.statusCode < 400;
+  return !r.indexable && r.statusCode >= 200 && r.statusCode < 300;
+}
+
+/** Counted in the score and the issues: indexable or broken. Mirrors isAudited in lib/crawler/engine.ts. */
+export function isScoredRow(r: Pick<CrawledPageRowData, "indexable" | "statusCode">): boolean {
+  return r.indexable || r.statusCode >= 400;
+}
+
+function matchesFilter(r: CrawledPageRowData, filter: IndexFilter): boolean {
+  if (filter === "noindex") return isNoindexRow(r);
+  if (filter === "indexable") return isScoredRow(r);
+  return true;
 }
 
 const INDEX_FILTERS: { value: IndexFilter; label: string }[] = [
@@ -96,7 +110,7 @@ export function CrawledPagesTable({
     const out = rows.filter(
       (r) =>
         (!deferredSearch || r.url.toLowerCase().includes(deferredSearch)) &&
-        (indexFilter === "all" || (indexFilter === "noindex") === isNoindexRow(r))
+        matchesFilter(r, indexFilter)
     );
     return sortRows(out, sort);
   }, [rows, deferredSearch, indexFilter, sort]);
@@ -116,23 +130,19 @@ export function CrawledPagesTable({
           placeholder="Filter by URL..."
         />
         {noindexCount > 0 && (
-          <div role="group" aria-label="Indexing" className="flex items-center gap-1">
-            {INDEX_FILTERS.map((f) => (
-              <Button
-                key={f.value}
-                variant={indexFilter === f.value ? "default" : "outline"}
-                size="xs"
-                aria-pressed={indexFilter === f.value}
-                onClick={() => {
-                  setIndexFilter(f.value);
-                  setPageIndex(0);
-                }}
-              >
-                {f.label}
-                {f.value === "noindex" ? ` (${noindexCount})` : ""}
-              </Button>
-            ))}
-          </div>
+          <SegmentedControl
+            label="Indexing"
+            size="sm"
+            value={indexFilter}
+            segments={INDEX_FILTERS.map((f) => ({
+              value: f.value,
+              label: f.value === "noindex" ? `${f.label} (${noindexCount})` : f.label,
+            }))}
+            onChange={(v) => {
+              setIndexFilter(v);
+              setPageIndex(0);
+            }}
+          />
         )}
       </div>
 
@@ -157,8 +167,8 @@ export function CrawledPagesTable({
               {pageCount > 1 && (
                 <nav aria-label="Crawled pages" className="flex items-center gap-2">
                   <Button
-                    variant="outline"
-                    size="xs"
+                    variant="secondary"
+                    size="sm"
                     disabled={current === 0}
                     onClick={() => setPageIndex(current - 1)}
                   >
@@ -168,8 +178,8 @@ export function CrawledPagesTable({
                     Page {current + 1} of {pageCount}
                   </span>
                   <Button
-                    variant="outline"
-                    size="xs"
+                    variant="secondary"
+                    size="sm"
                     disabled={current === pageCount - 1}
                     onClick={() => setPageIndex(current + 1)}
                   >
@@ -181,15 +191,12 @@ export function CrawledPagesTable({
           }
         >
           {shown.map((p) => (
-            <tr key={p.id} className="hover:bg-bg-soft">
+            <tr key={p.id} className="hover:bg-surface-hover">
               <td className="max-w-md truncate px-4 py-[11px] font-data text-[12px] text-text-strong" title={p.url}>
                 {isNoindexRow(p) && (
-                  <span
-                    className="mono-label mr-2 inline-flex rounded-md border border-border px-1.5 py-px text-[10px] text-muted-foreground"
-                    title={`noindex via ${p.noindexSource ?? "meta"}: not scored`}
-                  >
+                  <Pill tone="muted" className="mr-2 font-sans" title={`noindex via ${p.noindexSource ?? "meta"}: not scored`}>
                     noindex
-                  </span>
+                  </Pill>
                 )}
                 {p.url}
               </td>

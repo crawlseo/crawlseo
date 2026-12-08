@@ -7,6 +7,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SyncButton } from "@/components/sites/sync-button";
 import { CsvExportButton } from "@/components/ui/csv-export-button";
 import { KeywordsTable } from "@/components/sites/keywords-table";
+import { getPeriod } from "@/lib/period-server";
+import { periodPhrase } from "@/lib/period";
 
 interface KeywordsPageProps {
   params: Promise<{ siteId: string }>;
@@ -26,13 +28,15 @@ export default async function KeywordsPage({ params }: KeywordsPageProps) {
   }
 
   // Load a wide set so position/impression filters aren't capped to top-by-clicks.
-  const keywords = await getTopKeywords(siteId, 28, 1000);
+  const days = await getPeriod();
+  const keywords = await getTopKeywords(siteId, days, 1000);
 
   return (
     <div>
       <PageHeader
         title="Keywords"
-        description="Queries with impressions in the last 28 days, aggregated across days."
+        description={`Search Console queries with impressions in ${periodPhrase(days)}.`}
+        slot={{ kind: "period", days }}
         reserveStatus
         actions={
           <div className="flex flex-wrap items-center gap-2">

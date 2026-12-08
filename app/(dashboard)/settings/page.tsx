@@ -76,6 +76,8 @@ export default async function SettingsPage({ searchParams }: Props) {
       <PageHeader
         title="Settings"
         description="Your profile, the services crawlseo connects to, the schedule, alert delivery, MCP access and your account."
+        // Settings are read live on every load.
+        slot={{ kind: "as-of", date: new Date() }}
       />
 
       <div className="space-y-10">

@@ -1,15 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Link as LinkIcon,
-  Loader2,
-  AlertTriangle,
-  ExternalLink,
-  RefreshCw,
-} from "lucide-react";
+import { AlertIcon, LinkIcon, LoaderCircleIcon, RefreshIcon } from "@/components/icons";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { Pill } from "@/components/ui/pill";
 
 type BacklinkItem = {
   referringDomain: string;
@@ -64,7 +59,7 @@ export function BacklinksClient({
     <div className="space-y-6">
       {!hasDataForSEO && (
         <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning-bg p-4">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+          <AlertIcon className="mt-0.5 shrink-0 text-warning" />
           <div className="text-sm">
             <p className="font-medium text-text-strong">
               Limited backlink data
@@ -90,11 +85,11 @@ export function BacklinksClient({
         className={buttonVariants()}
       >
         {loading ? (
-          <Loader2 className="size-4 animate-spin" />
+          <LoaderCircleIcon className="animate-spin" />
         ) : loaded ? (
-          <RefreshCw className="size-4" />
+          <RefreshIcon />
         ) : (
-          <LinkIcon className="size-4" />
+          <LinkIcon />
         )}
         {loaded ? "Refresh" : "Load backlinks"}
       </button>
@@ -146,7 +141,7 @@ export function BacklinksClient({
                 {backlinks.map((link, i) => (
                   <tr
                     key={`${link.sourceUrl}-${i}`}
-                    className="border-b border-border transition-colors hover:bg-bg-soft"
+                    className="border-b border-border transition-colors hover:bg-surface-hover"
                   >
                     <td className="max-w-[200px] px-4 py-3">
                       <span className="block truncate font-medium text-text-strong">
@@ -167,15 +162,7 @@ export function BacklinksClient({
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <span
-                        className={`mono-label rounded-md border px-2 py-0.5 text-[11px] ${
-                          link.dofollow
-                            ? "border-success/30 bg-success-bg text-success"
-                            : "border-border text-muted-foreground"
-                        }`}
-                      >
-                        {link.dofollow ? "dofollow" : "nofollow"}
-                      </span>
+                      <Pill tone={link.dofollow ? "success" : "muted"}>{link.dofollow ? "Dofollow" : "Nofollow"}</Pill>
                     </td>
                   </tr>
                 ))}
@@ -192,7 +179,7 @@ export function BacklinksClient({
       {/* Empty state */}
       {loaded && backlinks.length === 0 && (
         <div className="panel flex flex-col items-center py-12 text-center">
-          <LinkIcon className="size-10 text-text-faint" />
+          <LinkIcon size={32} className="text-text-faint" />
           <p className="mt-3 font-medium text-text-strong">No backlinks found</p>
           <p className="mt-1 text-sm text-muted-foreground">
             {source === "none"

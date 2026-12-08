@@ -28,6 +28,8 @@ export default async function KeywordResearchPage({ params }: Props) {
       <PageHeader
         title="Keyword research"
         description="Keyword ideas with search volume, difficulty and CPC."
+        // Read live from DataForSEO when you search.
+        slot={{ kind: "as-of", date: new Date() }}
       />
       <KeywordResearchClient siteId={siteId} hasDataForSEO={hasDataForSEO} />
     </div>

@@ -107,7 +107,7 @@ export function KeywordsTable({ keywords }: { keywords: KeywordRow[] }) {
         />
 
         <label className="flex flex-col gap-1">
-          <span className="mono-label text-[11px] text-muted-foreground">
+          <span className="text-caption font-medium text-muted-foreground">
             Position
           </span>
           <select
@@ -124,7 +124,7 @@ export function KeywordsTable({ keywords }: { keywords: KeywordRow[] }) {
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="mono-label text-[11px] text-muted-foreground">
+          <span className="text-caption font-medium text-muted-foreground">
             Min clicks
           </span>
           <input
@@ -138,7 +138,7 @@ export function KeywordsTable({ keywords }: { keywords: KeywordRow[] }) {
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="mono-label text-[11px] text-muted-foreground">
+          <span className="text-caption font-medium text-muted-foreground">
             Min impressions
           </span>
           <input
@@ -152,7 +152,7 @@ export function KeywordsTable({ keywords }: { keywords: KeywordRow[] }) {
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="mono-label text-[11px] text-muted-foreground">
+          <span className="text-caption font-medium text-muted-foreground">
             Sort by
           </span>
           <select
@@ -199,7 +199,7 @@ export function KeywordsTable({ keywords }: { keywords: KeywordRow[] }) {
           {filtered.map((keyword) => (
             <tr
               key={keyword.query}
-              className="transition-colors hover:bg-bg-soft"
+              className="transition-colors hover:bg-surface-hover"
             >
               <td className="max-w-md px-4 py-[11px]">
                 <span className="text-text-strong">

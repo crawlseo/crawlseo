@@ -1,4 +1,4 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertIcon } from "@/components/icons";
 import { formatDay } from "@/lib/format";
 
 /** The last crawl attempt failed: why, and when. */
@@ -14,7 +14,7 @@ export function CrawlFailedNotice({
       role="alert"
       className="mb-6 flex items-start gap-3 rounded-xl border border-danger/40 bg-danger-bg px-5 py-4"
     >
-      <AlertTriangle className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden />
+      <AlertIcon className="mt-0.5 shrink-0 text-danger" aria-hidden />
       <div>
         <p className="text-sm font-medium text-text-strong">
           Last crawl failed{finishedAt ? ` · ${formatDay(finishedAt, { time: true })}` : ""}

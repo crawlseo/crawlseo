@@ -97,11 +97,12 @@ describe("SyncButton layout", () => {
   });
 
   it("renders a small outline button with the message after it on cards", () => {
-    const html = renderToStaticMarkup(<SyncButton siteId="s" variant="outline" size="sm" messageSide="end" />);
+    const html = renderToStaticMarkup(<SyncButton siteId="s" variant="secondary" size="sm" messageSide="end" />);
     expect(html).toMatch(/^<div class="[^"]*flex-row items-start/);
     // Three lines are reserved even while empty, so a message never grows the card.
     expect(html).toMatch(/<p role="status"[^>]*class="[^"]*line-clamp-3 h-12/);
-    expect(html).toContain("bg-button-secondary");
+    // Secondary: white with a 1px border.
+    expect(html).toContain("border-line-strong bg-surface-panel");
     expect(html).toContain("h-8");
     expect(html).not.toContain("bg-button-primary");
     expect(html).not.toContain("w-full");
@@ -109,7 +110,7 @@ describe("SyncButton layout", () => {
 
   it("in a page header renders just the button and reserves the status row under the header", () => {
     const html = renderToStaticMarkup(
-      <PageHeader title="Keywords" reserveStatus actions={<SyncButton siteId="s" />} />
+      <PageHeader title="Keywords" slot={{ kind: "as-of", date: null }} reserveStatus actions={<SyncButton siteId="s" />} />
     );
     // No message slot beside the button, so nothing in the actions row can grow.
     expect(html).not.toContain('role="status"');
@@ -118,7 +119,7 @@ describe("SyncButton layout", () => {
   });
 
   it("leaves headers without reserveStatus as they were", () => {
-    const html = renderToStaticMarkup(<PageHeader title="Settings" actions={<span>x</span>} />);
+    const html = renderToStaticMarkup(<PageHeader title="Settings" slot={{ kind: "as-of", date: null }} actions={<span>x</span>} />);
     expect(html).not.toContain("min-h-8");
     expect(html).not.toContain("mt-3");
   });

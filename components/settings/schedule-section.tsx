@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { CalendarClock, Loader2 } from "lucide-react";
+import { CalendarClockIcon, LoaderCircleIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { SCHEDULE_DAY_CHOICES, type ScheduleView } from "@/lib/schedule-settings";
 
@@ -80,7 +80,7 @@ export function ScheduleSection({ initial }: { initial: ScheduleView }) {
     <form onSubmit={save} noValidate className="panel p-5">
       <div className="flex items-start gap-3.5">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-bg-soft text-text-strong">
-          <CalendarClock className="size-4" aria-hidden />
+          <CalendarClockIcon aria-hidden />
         </span>
         <div className="min-w-0 flex-1 space-y-5">
           {!server.schedulerEnabled && (
@@ -145,7 +145,7 @@ export function ScheduleSection({ initial }: { initial: ScheduleView }) {
             </p>
           )}
           <Button type="submit" size="sm" disabled={saving || !changed}>
-            {saving && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+            {saving && <LoaderCircleIcon className="animate-spin" aria-hidden />}
             Save schedule
           </Button>
         </div>

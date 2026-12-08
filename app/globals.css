@@ -6,7 +6,8 @@
  * Design tokens. One layer, light theme only, taken from crawlseo.cloud
  * (crawlseo-web docs/tokens.md). The raw values live in :root; Tailwind
  * utilities and the shadcn names (bg-primary, text-muted-foreground, ...)
- * point at them, so a colour is changed in one place.
+ * point at them, so a colour is changed in one place. How to use them, with
+ * do and don't: docs/design/system.md.
  *
  * Two values differ from the site so app text passes WCAG AA on the grey
  * surfaces the app has and the site does not: muted text is #616C75
@@ -15,6 +16,14 @@
  */
 
 @theme inline {
+  /* Surfaces, back to front: the tinted app background, the sidebar, white panels, insets inside a panel, hover */
+  --color-surface-app: var(--surface-app);
+  --color-surface-sidebar: var(--surface-sidebar);
+  --color-surface-panel: var(--surface-panel);
+  --color-surface-inset: var(--surface-inset);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-active: var(--surface-active);
+
   /* Surfaces and text */
   --color-bg: var(--bg);
   --color-bg-soft: var(--bg-soft);
@@ -84,10 +93,41 @@
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
 
-  /* Type: Inter for UI and text, Geist Mono for uppercase labels, buttons and numbers */
+  /* Type: Inter for UI and text; Geist Mono for numbers, domains, URLs and code, and uppercase for small meta labels only */
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   --tracking-label: 0.06em;
+
+  /* Type scale: text-meta ... text-stat. Each step has its own line height. */
+  --text-meta: 11px;
+  --text-meta--line-height: 16px;
+  --text-caption: 12px;
+  --text-caption--line-height: 18px;
+  --text-small: 13px;
+  --text-small--line-height: 20px;
+  --text-body: 14px;
+  --text-body--line-height: 22px;
+  --text-section: 15px;
+  --text-section--line-height: 22px;
+  --text-title: 18px;
+  --text-title--line-height: 26px;
+  --text-title--letter-spacing: -0.015em;
+  --text-page: 24px;
+  --text-page--line-height: 32px;
+  --text-page--letter-spacing: -0.025em;
+  --text-stat: 28px;
+  --text-stat--line-height: 34px;
+  --text-stat--letter-spacing: -0.02em;
+
+  /* Spacing: the Tailwind 4px scale, plus three named steps used by every page */
+  --spacing-card: 20px; /* padding inside a panel */
+  --spacing-stack: 12px; /* between items inside a panel */
+  --spacing-section: 24px; /* between sections of a page */
+
+  /* Page width: one centred column on every page */
+  --container-page: 1200px;
+  --container-narrow: 820px; /* a one-task page, such as a set-up form */
+  --container-copy: 760px; /* not "prose": Tailwind already has max-w-prose (65ch) */
 
   /* Radius: 6px for buttons, inputs, chips and nav items; 12px for cards; 16px for dialogs */
   --radius-sm: 4px;
@@ -131,6 +171,14 @@
   --font-inter: "Inter", "Inter Fallback";
   --font-geist-mono: "Geist Mono", "Geist Mono Fallback";
 
+  /* Surfaces. The app background is tinted so white panels and the white sidebar read as their own layers. */
+  --surface-app: #f6f6f7;
+  --surface-sidebar: #ffffff;
+  --surface-panel: #ffffff;
+  --surface-inset: #f6f6f7;
+  --surface-hover: #f2f2f4;
+  --surface-active: #ececef;
+
   --bg: #ffffff;
   --bg-soft: #fafafa;
   --bg-section: #f5f5f5;
@@ -171,9 +219,9 @@
   --danger: #be123c;
   --danger-bg: #fff1f2;
 
-  --background: var(--bg);
+  --background: var(--surface-app);
   --foreground: var(--text);
-  --card: var(--bg);
+  --card: var(--surface-panel);
   --card-foreground: var(--text);
   --popover: var(--bg);
   --popover-foreground: var(--text);
@@ -189,7 +237,7 @@
   --border: var(--border-color);
   --input: var(--border-color);
   --ring: var(--brand-700);
-  --sidebar: var(--bg-soft);
+  --sidebar: var(--surface-sidebar);
   --sidebar-foreground: var(--text);
   --sidebar-border: var(--border-color);
 
@@ -204,19 +252,10 @@
   --shadow-3: 0 16px 32px rgba(15, 15, 15, 0.08);
 }
 
-/* Mono is for uppercase text: labels, badges, table headers. */
+/* Small meta labels only (a line of dates and counts, a kicker above a number): mono uppercase. Never on a button. */
 @utility mono-label {
   font-family: var(--font-mono);
   font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-label);
-  font-synthesis: none;
-}
-
-/* Button labels: the same mono uppercase, at 500. */
-@utility mono-button {
-  font-family: var(--font-mono);
-  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: var(--tracking-label);
   font-synthesis: none;
@@ -308,7 +347,7 @@
   }
 
   .panel-muted {
-    @apply rounded-xl border border-border bg-bg-soft;
+    @apply rounded-xl border border-border bg-surface-inset;
   }
 
   .panel-elevated {
@@ -370,6 +409,6 @@
   }
 
   .surface-inset {
-    @apply rounded-xl border border-border bg-bg-soft;
+    @apply rounded-lg bg-surface-inset;
   }
 }

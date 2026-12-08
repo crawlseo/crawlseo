@@ -1,6 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+// The header's "Data as of" date is read from the database; this test's db is a mock.
+vi.mock("@/lib/data-as-of", () => ({
+  dataAsOf: { gsc: async () => null, crawl: async () => null, vitals: async () => null },
+}));
+
 // Alerts are shown in the app and, when the user set them up in Settings, sent to their webhook and email.
 // Delivery is per account, not per alert, so the page must not name the stored per-alert channel.
 

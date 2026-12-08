@@ -1,6 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// The header's "Data as of" date is read from the database; this test's db is a mock.
+vi.mock("@/lib/data-as-of", () => ({
+  dataAsOf: { gsc: async () => null, crawl: async () => null, vitals: async () => null },
+}));
+
 // Site settings keep what belongs to the site. API keys live in /settings.
 
 const { auth, db, redirect } = vi.hoisted(() => ({

@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Loader2, LogOut, Trash2 } from "lucide-react";
+import { LoaderCircleIcon, LogOutIcon, TrashIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,13 +32,13 @@ function SubmitButton({
 }: {
   children: React.ReactNode;
   pendingLabel: string;
-  variant?: "default" | "outline" | "destructive";
+  variant?: "primary" | "secondary" | "danger";
   disabled?: boolean;
 }) {
   const { pending } = useFormStatus();
   return (
     <Button type="submit" variant={variant} disabled={pending || disabled}>
-      {pending && <Loader2 className="size-4 animate-spin" aria-hidden />}
+      {pending && <LoaderCircleIcon className="animate-spin" aria-hidden />}
       {pending ? pendingLabel : children}
     </Button>
   );
@@ -47,8 +47,8 @@ function SubmitButton({
 export function SignOutButton() {
   return (
     <form action={signOutAction}>
-      <SubmitButton variant="outline" pendingLabel="Signing out">
-        <LogOut className="size-4" aria-hidden />
+      <SubmitButton variant="secondary" pendingLabel="Signing out">
+        <LogOutIcon aria-hidden />
         Sign out
       </SubmitButton>
     </form>
@@ -58,7 +58,7 @@ export function SignOutButton() {
 export function DisconnectGoogleDialog({ disabled = false }: { disabled?: boolean }) {
   return (
     <Dialog>
-      <DialogTrigger render={<Button size="sm" variant="outline" disabled={disabled} />}>
+      <DialogTrigger render={<Button size="sm" variant="secondary" disabled={disabled} />}>
         Disconnect
       </DialogTrigger>
 
@@ -78,7 +78,7 @@ export function DisconnectGoogleDialog({ disabled = false }: { disabled?: boolea
 
         <form action={disconnectGoogleAction} className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <CancelButton />
-          <SubmitButton variant="destructive" pendingLabel="Disconnecting">
+          <SubmitButton variant="danger" pendingLabel="Disconnecting">
             Disconnect
           </SubmitButton>
         </form>
@@ -102,8 +102,8 @@ export function DeleteAccountDialog({
 
   return (
     <Dialog onOpenChange={(open) => !open && setTyped("")}>
-      <DialogTrigger render={<Button variant="destructive" />}>
-        <Trash2 className="size-4" aria-hidden />
+      <DialogTrigger render={<Button variant="danger" />}>
+        <TrashIcon aria-hidden />
         Delete account
       </DialogTrigger>
 
@@ -148,7 +148,7 @@ export function DeleteAccountDialog({
 
           <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <CancelButton />
-            <SubmitButton variant="destructive" pendingLabel="Deleting" disabled={!matches}>
+            <SubmitButton variant="danger" pendingLabel="Deleting" disabled={!matches}>
               Delete account
             </SubmitButton>
           </div>
@@ -162,7 +162,7 @@ export function DeleteAccountDialog({
 function CancelButton() {
   const { pending } = useFormStatus();
   return (
-    <DialogClose render={<Button type="button" variant="outline" disabled={pending} />}>
+    <DialogClose render={<Button type="button" variant="secondary" disabled={pending} />}>
       Cancel
     </DialogClose>
   );

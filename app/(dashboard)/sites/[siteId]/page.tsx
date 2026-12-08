@@ -6,7 +6,8 @@ import { redirect } from "next/navigation";
 import { DashboardMetrics } from "@/components/dashboard/metrics";
 import { TrafficChart } from "@/components/dashboard/traffic-chart";
 import { TopKeywords } from "@/components/dashboard/top-keywords";
-import { PageHeader } from "@/components/ui/page-header";
+import { Page } from "@/components/ui/page";
+import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SyncButton } from "@/components/sites/sync-button";
 import {
@@ -20,6 +21,8 @@ import { getNoindexWarning } from "@/lib/crawler/noindex-warning";
 import { NoindexWarningNotice } from "@/components/sites/noindex-warning";
 import { getCrawlActivity } from "@/lib/jobs/site-jobs";
 import { cn } from "@/lib/utils";
+import { getPeriod } from "@/lib/period-server";
+import { periodPhrase } from "@/lib/period";
 
 interface SitePageProps {
   params: Promise<{ siteId: string }>;
@@ -70,46 +73,45 @@ export default async function SiteOverviewPage({ params }: SitePageProps) {
   // synced site can have pages but no keywords. Either one means data arrived.
   const hasData = site._count.keywords > 0 || site._count.pages > 0;
 
-  const opportunities = hasData ? await getAllOpportunities(siteId) : null;
+  const days = await getPeriod();
+  const opportunities = hasData ? await getAllOpportunities(siteId, days) : null;
 
   return (
-    <div>
-      <PageHeader
-        title="Overview"
-        meta="Last 28 days vs the previous 28 days"
-        description={<span className="font-data">{site.gscProperty || site.domain}</span>}
-        reserveStatus
-        actions={
+    <Page
+      header={{
+        title: "Overview",
+        description: `Search Console, ${periodPhrase(days)} against the period before.`,
+        slot: { kind: "period", days },
+        reserveStatus: true,
+        actions: (
           <>
             <SyncButton siteId={siteId} />
             <CrawlButton siteId={siteId} pageCeiling={crawlPageCeiling()} />
             <VitalsButton siteId={siteId} />
           </>
-        }
-      />
-
+        ),
+      }}
+    >
       {noindexWarning && (
-        <div className="mb-[22px]">
-          <NoindexWarningNotice warning={noindexWarning} href={`/sites/${siteId}/crawl?pages=noindex#crawled-pages`} />
-        </div>
+        <NoindexWarningNotice warning={noindexWarning} href={`/sites/${siteId}/crawl?pages=noindex#crawled-pages`} />
       )}
 
       {!hasData ? (
         <EmptyState
           illustration="empty-gsc-wait"
           title="Waiting for GSC data"
-          description="Run a sync to pull keywords, pages, and traffic for the last 28 days."
+          description={`Run a sync to pull keywords, pages, and traffic for ${periodPhrase(days)}.`}
         />
       ) : (
-        <div className="flex flex-col gap-[22px]">
-          <DashboardMetrics siteId={siteId} />
-          <TrafficChart siteId={siteId} />
+        <div className="flex flex-col gap-section">
+          <DashboardMetrics siteId={siteId} days={days} />
+          <TrafficChart siteId={siteId} days={days} />
 
-          <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <TopKeywords siteId={siteId} />
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <TopKeywords siteId={siteId} days={days} />
 
-            <section className="panel flex flex-col gap-3 self-start px-5 py-[18px]">
-              <h2 className="text-[15px] leading-5 font-semibold">Site checks</h2>
+            <Card className="self-start">
+              <CardHeader title="Site checks" />
               <CheckRow
                 label="Crawl health"
                 value={
@@ -135,7 +137,7 @@ export default async function SiteOverviewPage({ params }: SitePageProps) {
               {crawlActivity.failed && (
                 <div className="flex flex-col gap-0.5">
                   <CheckRow label="Last crawl" value="Failed" tone="danger" />
-                  <p className="text-[12px] leading-4 text-muted-foreground">
+                  <p className="text-caption text-muted-foreground">
                     {crawlActivity.failed.error ?? "No reason was recorded."}
                   </p>
                 </div>
@@ -146,14 +148,14 @@ export default async function SiteOverviewPage({ params }: SitePageProps) {
                 value={latestVital?.perfScore != null ? String(latestVital.perfScore) : "n/a"}
               />
               {latestVital?.url && (
-                <div className="flex items-baseline justify-between gap-3 text-[13px] leading-5">
+                <div className="flex items-baseline justify-between gap-3 text-small">
                   <span className="shrink-0 text-text">Tested URL</span>
-                  <span className="truncate font-data text-[12px] text-text-strong" title={latestVital.url}>
+                  <span className="truncate font-data text-caption text-text-strong" title={latestVital.url}>
                     {latestVital.url.replace(/^https?:\/\//, "")}
                   </span>
                 </div>
               )}
-              <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[13px]">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border-soft pt-3 text-small">
                 <Link href={`/sites/${siteId}/crawl`} className="text-link">
                   Crawl / Audit
                 </Link>
@@ -164,7 +166,7 @@ export default async function SiteOverviewPage({ params }: SitePageProps) {
                   Vitals
                 </Link>
               </div>
-            </section>
+            </Card>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -173,18 +175,18 @@ export default async function SiteOverviewPage({ params }: SitePageProps) {
           </div>
         </div>
       )}
-    </div>
+    </Page>
   );
 }
 
 function CheckRow({ label, value, tone }: { label: string; value: string; tone?: "danger" | "warning" }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 text-[13px] leading-5">
+    <div className="flex items-baseline justify-between gap-3 text-small">
       <span className="text-text">{label}</span>
-      {/* Numbers in mono; words only in mono uppercase. */}
+      {/* Numbers in mono; words in Inter. */}
       <span
         className={cn(
-          /^[\d.,/%]+$/.test(value) ? "font-data" : "mono-label text-[12px]",
+          /^[\d.,/%]+$/.test(value) ? "font-data" : "font-medium",
           tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-text-strong"
         )}
       >

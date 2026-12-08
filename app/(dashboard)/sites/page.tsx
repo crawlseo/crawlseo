@@ -4,14 +4,16 @@ import { db } from "@/lib/db";
 import { getSitePeriodMetrics, formatCompact } from "@/lib/seo-metrics";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ArrowRight } from "lucide-react";
+import { ChevronRightIcon } from "@/components/icons";
+import { getPeriod } from "@/lib/period-server";
+import { periodPhrase } from "@/lib/period";
 import { AddSiteModal } from "@/components/sites/add-site-modal";
 import { SyncButton } from "@/components/sites/sync-button";
 import { OnboardingChecklist } from "@/components/dashboard/onboarding-checklist";
 import { formatDay, formatDeltaPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** The home: onboarding, then every site with its last 28 days. */
+/** The home: onboarding, then every site over the period of the header (lib/period.ts). */
 export default async function AllSitesPage() {
   const session = await auth();
 
@@ -38,6 +40,7 @@ export default async function AllSitesPage() {
         <PageHeader
           title="All sites"
           description="Connect Google Search Console properties to track rankings, traffic, and opportunity."
+          slot={{ kind: "as-of", date: null }}
         />
         <OnboardingChecklist
           hasSites={false}
@@ -55,6 +58,7 @@ export default async function AllSitesPage() {
     );
   }
 
+  const days = await getPeriod();
   const siteCards = await Promise.all(
     sites.map(async (site) => {
       // Metrics are computed from the Page model (see seo-metrics), so a site
@@ -66,7 +70,7 @@ export default async function AllSitesPage() {
         };
       }
       try {
-        const metrics = await getSitePeriodMetrics(site.id, 28);
+        const metrics = await getSitePeriodMetrics(site.id, days);
         return { site, metrics };
       } catch {
         return { site, metrics: null };
@@ -78,7 +82,8 @@ export default async function AllSitesPage() {
     <div>
       <PageHeader
         title="All sites"
-        description={`${sites.length} site${sites.length === 1 ? "" : "s"} · last 28 days vs prior period`}
+        description={`${sites.length} site${sites.length === 1 ? "" : "s"}, ${periodPhrase(days)} against the period before.`}
+        slot={{ kind: "period", days }}
         actions={<AddSiteModal />}
       />
 
@@ -103,9 +108,9 @@ export default async function AllSitesPage() {
                     {site.gscProperty}
                   </p>
                 </div>
-                <ArrowRight
+                <ChevronRightIcon
                   aria-hidden
-                  className="mt-1 size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-text-strong"
+                  className="mt-1 shrink-0 text-muted-foreground transition-colors group-hover:text-text-strong"
                 />
               </div>
 
@@ -157,7 +162,7 @@ export default async function AllSitesPage() {
             </Link>
 
             <div className="mt-4 border-t border-border pt-4">
-              <SyncButton siteId={site.id} variant="outline" size="sm" messageSide="end" />
+              <SyncButton siteId={site.id} variant="secondary" size="sm" messageSide="end" />
             </div>
           </div>
         ))}

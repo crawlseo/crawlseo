@@ -4,16 +4,16 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import {
-  CheckCircle2,
-  ChevronDown,
-  Database,
-  ExternalLink,
-  Gauge,
-  Loader2,
-  Search,
-  SearchCheck,
-  type LucideIcon,
-} from "lucide-react";
+  ChevronDownIcon,
+  CircleCheckIcon,
+  DatabaseIcon,
+  ExternalLinkIcon,
+  type IconComponent,
+  LoaderCircleIcon,
+  PageSpeedGaugeIcon,
+  SearchIcon,
+  SearchRankingIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,6 +28,7 @@ import { DisconnectGoogleDialog } from "@/components/account/account-actions";
 import { formatDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ApiKeyProvider as KeyProvider, ApiKeyStatus } from "@/lib/api-keys";
+import { Pill } from "@/components/ui/pill";
 
 // The key form stops at a reading width: the content area grows to 1600 px, and a key field as wide as that
 // is hard to scan. Labels, fields and messages share the cap; the buttons keep their own size.
@@ -60,7 +61,7 @@ type KeyProviderConfig = {
   provider: KeyProvider;
   name: string;
   description: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   fields: Field[];
   /** Under the last field: where the key comes from. */
   help: string;
@@ -76,7 +77,7 @@ const KEY_PROVIDERS: KeyProviderConfig[] = [
     provider: "bing",
     name: "Bing Webmaster Tools",
     description: "Bing queries, pages, crawl and index stats. Free.",
-    icon: Search,
+    icon: SearchIcon,
     fields: [{ name: "apiKey", label: "API key", type: "password" }],
     help: "In Bing Webmaster Tools open Settings, API access, then Generate API key. One key covers every verified site on that account; generating a new one invalidates the old.",
     helpLink: { href: "https://www.bing.com/webmasters", label: "Open Bing Webmaster Tools" },
@@ -88,7 +89,7 @@ const KEY_PROVIDERS: KeyProviderConfig[] = [
     provider: "dataforseo",
     name: "DataForSEO",
     description: "Keyword research, domain analysis and backlink data. Paid per request.",
-    icon: Database,
+    icon: DatabaseIcon,
     fields: [
       { name: "login", label: "API login", type: "text" },
       { name: "password", label: "API password", type: "password" },
@@ -102,7 +103,7 @@ const KEY_PROVIDERS: KeyProviderConfig[] = [
     provider: "google_pagespeed",
     name: "Google PageSpeed Insights",
     description: "Core Web Vitals and Lighthouse lab data for your top pages, on your own quota.",
-    icon: Gauge,
+    icon: PageSpeedGaugeIcon,
     fields: [{ name: "apiKey", label: "API key", type: "password" }],
     help: "Create an API key in the Google Cloud console and enable the PageSpeed Insights API in the same project. Without a key, vitals use the shared quota.",
     helpLink: {
@@ -163,13 +164,9 @@ export function ConnectionsSection({
 
 function StatusBadge({ connected }: { connected: boolean }) {
   return connected ? (
-    <span className="mono-label inline-flex shrink-0 items-center rounded-md border border-success/30 bg-success-bg px-2 py-0.5 text-[11px] leading-4 text-success">
-      Connected
-    </span>
+    <Pill tone="success" className="shrink-0">Connected</Pill>
   ) : (
-    <span className="mono-label inline-flex shrink-0 items-center rounded-md border border-border px-2 py-0.5 text-[11px] leading-4 text-muted-foreground">
-      Not connected
-    </span>
+    <Pill tone="muted" className="shrink-0">Not connected</Pill>
   );
 }
 
@@ -182,7 +179,7 @@ function RowHead({
   actions,
   actionsRef,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   name: string;
   connected: boolean;
   description: React.ReactNode;
@@ -193,7 +190,7 @@ function RowHead({
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <div className="flex min-w-0 items-start gap-3.5">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-bg-soft text-text-strong">
-          <Icon className="size-4" aria-hidden />
+          <Icon />
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -226,7 +223,7 @@ function GoogleRow({ google }: { google: GoogleConnection }) {
         void signIn("google", { redirectTo: "/settings" });
       }}
     >
-      {connecting && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+      {connecting && <LoaderCircleIcon className="animate-spin" aria-hidden />}
       Connect
     </Button>
   );
@@ -234,7 +231,7 @@ function GoogleRow({ google }: { google: GoogleConnection }) {
   return (
     <li className="px-5 py-4" data-provider="google">
       <RowHead
-        icon={SearchCheck}
+        icon={SearchRankingIcon}
         name="Google Search Console"
         connected={gscGranted}
         description={
@@ -281,10 +278,7 @@ function GoogleRow({ google }: { google: GoogleConnection }) {
                 className="mt-2 inline-flex items-center gap-1 text-[13px] leading-5 text-link"
               >
                 Details
-                <ChevronDown
-                  className={cn("size-3.5 transition-transform", showDetails && "rotate-180")}
-                  aria-hidden
-                />
+                <ChevronDownIcon className={cn("transition-transform", showDetails && "rotate-180")} aria-hidden />
               </button>
               {showDetails && (
                 <ul id={detailsId} className="mt-2 space-y-1.5 border-l border-border pl-3">
@@ -356,7 +350,7 @@ function KeyRow({
               {config.testable && <SavedKeyTest provider={config.provider} onResult={setTestResult} />}
               <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 data-return-focus=""
                 onClick={() => {
                   setTestResult(null);
@@ -375,7 +369,7 @@ function KeyRow({
               />
             </>
           ) : (
-            <Button size="sm" variant="outline" data-return-focus="" onClick={() => onExpand(true)}>
+            <Button size="sm" variant="secondary" data-return-focus="" onClick={() => onExpand(true)}>
               Connect
             </Button>
           )
@@ -458,8 +452,8 @@ function SavedKeyTest({
   }
 
   return (
-    <Button size="sm" variant="outline" disabled={testing} onClick={handleTest}>
-      {testing && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+    <Button size="sm" variant="secondary" disabled={testing} onClick={handleTest}>
+      {testing && <LoaderCircleIcon className="animate-spin" aria-hidden />}
       Test connection
     </Button>
   );
@@ -590,7 +584,7 @@ function KeyForm({
                     className="inline-flex items-center gap-0.5 text-link"
                   >
                     {config.helpLink.label}
-                    <ExternalLink className="size-3" aria-hidden />
+                    <ExternalLinkIcon aria-hidden />
                     <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                 </p>
@@ -606,7 +600,7 @@ function KeyForm({
         )}
         {testResult === true && (
           <p role="status" className="flex items-center gap-1.5 text-xs text-success">
-            <CheckCircle2 className="size-3.5" aria-hidden />
+            <CircleCheckIcon aria-hidden />
             Connection works. Save the key to use it.
           </p>
         )}
@@ -614,12 +608,12 @@ function KeyForm({
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={saving || testing}>
-          {saving && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+          {saving && <LoaderCircleIcon className="animate-spin" aria-hidden />}
           {replacing ? "Save new key" : "Save"}
         </Button>
         {config.testable && (
-          <Button type="button" size="sm" variant="outline" disabled={saving || testing} onClick={handleTest}>
-            {testing && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+          <Button type="button" size="sm" variant="secondary" disabled={saving || testing} onClick={handleTest}>
+            {testing && <LoaderCircleIcon className="animate-spin" aria-hidden />}
             Test connection
           </Button>
         )}
@@ -663,7 +657,7 @@ function DisconnectKeyDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !deleting && setOpen(next)}>
-      <DialogTrigger render={<Button size="sm" variant="outline" />}>Disconnect</DialogTrigger>
+      <DialogTrigger render={<Button size="sm" variant="secondary" />}>Disconnect</DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Disconnect {config.name}?</DialogTitle>
@@ -677,11 +671,11 @@ function DisconnectKeyDialog({
           </p>
         )}
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-          <DialogClose render={<Button type="button" variant="outline" disabled={deleting} />}>
+          <DialogClose render={<Button type="button" variant="secondary" disabled={deleting} />}>
             Cancel
           </DialogClose>
-          <Button type="button" variant="destructive" disabled={deleting} onClick={handleDisconnect}>
-            {deleting && <Loader2 className="size-4 animate-spin" aria-hidden />}
+          <Button type="button" variant="danger" disabled={deleting} onClick={handleDisconnect}>
+            {deleting && <LoaderCircleIcon className="animate-spin" aria-hidden />}
             Disconnect
           </Button>
         </div>
