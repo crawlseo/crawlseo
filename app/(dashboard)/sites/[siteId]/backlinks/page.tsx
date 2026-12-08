@@ -3,6 +3,9 @@ import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
 import { BacklinksClient } from "@/components/research/backlinks-client";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Backlinks");
 
 interface Props {
   params: Promise<{ siteId: string }>;

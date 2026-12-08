@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
 import { registrationClosedMessage } from "@/lib/registration";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 // Auth.js sends a refused sign-in back here as ?error=AccessDenied, which only
 // the signIn callback produces (DISABLE_REGISTRATION). Its copy can be set with

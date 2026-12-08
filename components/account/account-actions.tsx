@@ -21,7 +21,7 @@ import {
 } from "@/app/(dashboard)/settings/actions";
 
 const INPUT_CLASS =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none";
+  "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none";
 
 /** The submit button of a form, busy while its action runs. */
 function SubmitButton({

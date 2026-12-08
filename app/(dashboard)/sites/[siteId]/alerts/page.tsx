@@ -8,6 +8,9 @@ import { dataAsOf } from "@/lib/data-as-of";
 import { EvaluateAlertsButton } from "@/components/sites/evaluate-alerts-button";
 import { formatDay } from "@/lib/format";
 import { Pill } from "@/components/ui/pill";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Alerts");
 
 /** Names for types whose enum name does not read well. */
 const ALERT_LABELS: Record<string, string> = { NOINDEX_SITEWIDE: "Most pages are noindex" };

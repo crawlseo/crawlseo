@@ -130,7 +130,7 @@ export function KeywordResearchClient({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Enter a seed keyword..."
-            className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none"
+            className="w-full rounded-lg border border-input bg-background py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none"
           />
         </div>
         <button

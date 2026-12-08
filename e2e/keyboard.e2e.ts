@@ -93,3 +93,35 @@ test.describe("wide tables", () => {
     await expect(page.getByRole("region", { name: "Core Web Vitals table" })).not.toHaveAttribute("tabindex", /.*/);
   });
 });
+
+test("Delete site moves focus into its confirmation and back on Cancel", async ({ page, context, baseURL }) => {
+  const siteId = await signIn(context, baseURL!);
+  await page.goto(`/sites/${siteId}/settings`);
+  await page.waitForLoadState("networkidle");
+
+  const remove = page.getByRole("button", { name: "Delete site" });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(remove).toBeFocused();
+});
+
+test("a dialog is modal and keeps Tab inside it", async ({ page, context, baseURL }) => {
+  await signIn(context, baseURL!);
+  await page.goto("/sites");
+  await page.waitForLoadState("networkidle");
+
+  const trigger = page.getByRole("button", { name: "Add site" }).first();
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAttribute("aria-modal", "true");
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Tab");
+    await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+});

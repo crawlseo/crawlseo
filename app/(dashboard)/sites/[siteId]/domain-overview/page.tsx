@@ -4,6 +4,9 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
 import { DomainOverviewClient } from "@/components/research/domain-overview-client";
 import { marketSummary, resolveMarket } from "@/lib/dataforseo/market";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Domain overview");
 
 interface Props {
   params: Promise<{ siteId: string }>;

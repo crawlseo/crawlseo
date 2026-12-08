@@ -52,7 +52,7 @@ export function SaveKeywordForm({ siteId }: { siteId: string }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="e.g. seo tools"
-          className="h-8 rounded-lg border border-border bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:outline-none"
+          className="h-8 rounded-lg border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:outline-none"
           autoFocus
         />
       </div>
@@ -63,7 +63,7 @@ export function SaveKeywordForm({ siteId }: { siteId: string }) {
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Target page, intent..."
-          className="h-8 rounded-lg border border-border bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:outline-none"
+          className="h-8 rounded-lg border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:outline-none"
         />
       </div>
       <Button size="sm" type="submit" disabled={loading || !query.trim()}>

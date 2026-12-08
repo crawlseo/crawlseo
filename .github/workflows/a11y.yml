@@ -58,7 +58,7 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
-      # axe (WCAG 2.2 A and AA) on every screen at 1440 and 390 px, and the
+      # axe on every screen at 1440 and 390 px, tab titles, and the
       # keyboard paths. A violation that is not in e2e/a11y-baseline.json
       # fails the job.
       - name: Run accessibility checks

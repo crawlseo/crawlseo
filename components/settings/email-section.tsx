@@ -9,7 +9,7 @@ import type { EmailStatus, LastEmail } from "@/lib/email/status";
 
 const FORM_MAX_WIDTH = "max-w-[560px]";
 const INPUT_CLASS =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand-500 focus:bg-bg focus:outline-none aria-invalid:border-danger";
+  "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-brand-500 focus:bg-bg focus:outline-none aria-invalid:border-danger";
 
 /** The variables the operator sets, in the order the README lists them. */
 const ENV_VARS = ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"];

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 /**
  * A box that scrolls sideways: wide tables and code. It is a named region, and
  * while its content is wider than the box it is also a Tab stop, so keyboard
- * users can focus it and scroll with the arrow keys (WCAG 2.1.1). When nothing
+ * users can focus it and scroll with the arrow keys. When nothing
  * overflows it adds no Tab stop. Every overflow-x-auto wrapper uses this.
  */
 export function ScrollRegion({

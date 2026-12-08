@@ -152,3 +152,64 @@ describe("icons", () => {
     }
   });
 });
+
+describe("focus", () => {
+  // Tailwind v4's outline-none sets --tw-outline-style: none, and
+  // focus-visible:outline-2 reads that variable, so the outline stays
+  // invisible on keyboard focus unless focus-visible:outline-solid puts the
+  // style back. A class list with outline-none either restores the outline
+  // or shows focus another way.
+  const OTHER_INDICATOR = [
+    /(^|\s)focus:border-/, // text fields: the border changes colour on focus
+    /(^|\s)focus-visible:border-/,
+    /(^|\s)focus-visible:ring-/, // Select trigger: a ring on focus
+    /(^|\s)data-highlighted:/, // menu items: Base UI moves a highlight, not DOM focus styles
+    /(^|\s)bg-popover(\s|$)/, // popup surfaces: focus sits on the items inside
+    /(^|\s)isolate z-50 outline-none$/, // Base UI positioners, never focused
+  ];
+
+  it("restores the outline wherever outline-none is used", () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      if (!file.endsWith(".tsx")) continue;
+      const text = code(file);
+      for (const [, list] of text.matchAll(/["'`]([^"'`\n]*)["'`]/g)) {
+        if (!/(^|\s)outline-none(\s|$)/.test(list)) continue;
+        if (/(^|\s)focus-visible:outline-solid(\s|$)/.test(list)) continue;
+        if (OTHER_INDICATOR.some((re) => re.test(list))) continue;
+        offenders.push(`${relative(root, file)}: ${list.slice(0, 80)}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("never sets an outline width on focus without its style", () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      if (!file.endsWith(".tsx")) continue;
+      for (const [, list] of code(file).matchAll(/["'`]([^"'`\n]*)["'`]/g)) {
+        if (/(^|\s)focus-visible:outline-\d/.test(list) && !/(^|\s)focus-visible:outline-solid(\s|$)/.test(list)) {
+          offenders.push(`${relative(root, file)}: ${list.slice(0, 80)}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("form fields", () => {
+  it("draw their border in --input, which has enough contrast to find the field", () => {
+    // A text field is recognised by its focus border; its resting border is border-input.
+    const offenders: string[] = [];
+    for (const file of files) {
+      if (!file.endsWith(".tsx")) continue;
+      for (const [, list] of code(file).matchAll(/["'`]([^"'`\n]*)["'`]/g)) {
+        if (/(^|\s)focus:border-brand-500(\s|$)/.test(list) && !/(^|\s)border-input(\s|$)/.test(list)) {
+          offenders.push(`${relative(root, file)}: ${list.slice(0, 80)}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+    expect(token("--input").toLowerCase()).toBe("#868d92");
+  });
+});

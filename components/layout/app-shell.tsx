@@ -225,7 +225,7 @@ export function AppShell({ email, name, image, version, update, children, sites,
         </header>
 
         {/* One page layout: a centred column of --container-page on the tinted app background. */}
-        <main id="main" tabIndex={-1} className="w-full flex-1 px-5 py-6 outline-none md:px-10 md:py-8">
+        <main id="main" tabIndex={-1} className="w-full flex-1 px-5 py-6 focus:outline-none md:px-10 md:py-8">
           <div className="mx-auto w-full max-w-page">{children}</div>
         </main>
       </div>

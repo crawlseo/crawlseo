@@ -25,6 +25,9 @@ import {
 import { Pill } from "@/components/ui/pill";
 import { tableClasses } from "@/components/ui/table";
 import { ScrollRegion } from "@/components/ui/scroll-region";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Crawl / Audit");
 
 const ISSUE_ROWS = 200;
 

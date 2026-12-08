@@ -4,7 +4,7 @@ One token set and one component per job, for every screen of crawlseo. Light onl
 
 - Tokens: `app/globals.css` (the `@theme inline` block maps Tailwind utilities onto the raw values in `:root`).
 - Components: `components/ui/`.
-- Guards: `app/design-system.test.ts` (one button, no mono on buttons, no colour outside the theme, IconMCP icons at one size, one icon per nav item), `app/page-header.test.tsx` (the shared header on every dashboard page) and `app/theme.test.ts` (light only, fonts).
+- Guards: `app/design-system.test.ts` (one button, no mono on buttons, no colour outside the theme, IconMCP icons at one size, one icon per nav item, a focus outline wherever `outline-none` is used, form fields on `--input`), `app/page-header.test.tsx` (the shared header on every dashboard page) and `app/theme.test.ts` (light only, fonts).
 - The logo is in `docs/brand/`; colours and type are the tokens below.
 
 ## Tokens
@@ -28,7 +28,8 @@ Back to front. The app background is tinted so that white panels and the white s
 |---|---|---|---|
 | `--border-color` | `border-border` | `#E5E5E7` | Panel edges, table head |
 | `--border-soft` | `border-border-soft`, `divide-border-soft` | `#EFEFF1` | Rows inside a panel |
-| `--line-strong` | `border-line-strong` | `#D4D4D8` | Secondary buttons, inputs, dashed "nothing yet" tiles |
+| `--line-strong` | `border-line-strong` | `#D4D4D8` | Secondary buttons, dashed "nothing yet" tiles |
+| `--input` | `border-input` | `#868D92` | Text fields, selects and textareas. 3.37:1 on white, 3.12:1 on `#F6F6F7`, 3.09:1 on `#F5F5F5`. On focus the border turns `brand-500` |
 
 ### Text
 
@@ -38,16 +39,16 @@ Back to front. The app background is tinted so that white panels and the white s
 | `--text` | `text-text` (body default) | `#29363D` | Body text |
 | `--text-muted` | `text-muted-foreground` | `#616C75` | Descriptions, captions, table heads. 4.97:1 on the app background |
 | `--text-soft` | `text-text-soft` | `#8B9296` | Icons, decoration and the off state of a switch, not body text (3.2:1) |
-| `--text-faint` | `text-text-faint` | `#AAB1B5` | The dash of an empty tile, disabled marks |
+| `--text-faint` | `text-text-faint` | `#AAB1B5` | Decorative marks only: empty-state icons, sort arrows. Never text: the dash of an empty cell or tile is `text-muted-foreground` |
 
 ### Brand and states
 
 | Token | Utility | Use |
 |---|---|---|
-| `--button-primary` `#E8330C`, hover `#C71F07` | `bg-button-primary` | The primary button only |
+| `--button-primary` `#DE310B`, hover `#C71F07` | `bg-button-primary` | The primary button only. White label at 4.62:1 (hover 5.79:1) |
 | `--brand-50` ... `--brand-950` | `bg-brand-50`, `text-brand-700`, ... | Highlights and the brand banner. Never for state |
 | `--success` / `--success-bg` | `text-success`, `bg-success-bg` | Done, on, connected, passing |
-| `--warning` / `--warning-bg` | `text-warning`, `bg-warning-bg` | Needs a look |
+| `--warning` `#92580A` / `--warning-bg` `#FFFBEB` | `text-warning`, `bg-warning-bg` | Needs a look. 5.19:1 on `#F2F2F4`, 5.59:1 on `--warning-bg` |
 | `--danger` / `--danger-bg` | `text-danger`, `bg-danger-bg` | Failed, delete, wrong |
 | `--line-strong` | `border-line-strong` (dashed) | Not measured: a dashed outline, never a fill |
 
@@ -135,18 +136,21 @@ On/off is a switch, one choice of a few is a segmented control. Never a pair of 
 
 ### Card and Stat (`card.tsx`, `stat.tsx`)
 
-- `Card`: white, 1 px border, 12 px radius, `p-card`. Variants: `default`, `inset` (a well inside a card), `dashed` (nothing yet, not measured). `padded={false}` for a card that holds a table edge to edge. `CardHeader` gives the title row.
+- `Card`: white, 1 px border, 12 px radius, `p-card`. Variants: `default`, `inset` (a well inside a card), `dashed` (nothing yet, not measured). `padded={false}` for a card that holds a table edge to edge. `CardHeader` gives the title row; its `as` is `h2` for a section of the page and `h3` only for a block inside such a section, so headings never skip a level under the page `h1`.
 - `Stat`: label, value in mono, optional line under it. `value={null}` is "nothing yet": a dashed tile with a dash.
 - Do: a card per idea, cards in a grid with `gap-3`.
 - Don't: nest a bordered card in a card; use `variant="inset"`.
 - Don't: show a zero for something not measured. Use `Stat value={null}` or a `gap` pill.
 
-### Table (`table.tsx`)
+### Table (`table.tsx`, `scroll-region.tsx`)
 
 `Table`, `TableHead`, `TableBody`, `TableRow`, `TableHeaderCell`, `TableCell` (`numeric` right-aligns and sets mono), `TableFooter`. Where a table is built by hand (sortable heads in `data-table.tsx`), use `tableClasses` so it looks the same. Heads are Inter 12 px in sentence case.
 
+Anything that scrolls sideways (a wide table, a command) sits in `ScrollRegion` with a `label` ("Pages table"). It is a named region, and a Tab stop while its content overflows, so the arrow keys scroll it. `Table` and `MetricTable` take the `label` and do this for you.
+
 - Do: put a table in a `Card padded={false}` with a `CardHeader` above it.
 - Don't: mono uppercase table heads; don't let a table widen the page (the scroll box handles it).
+- Don't: write `overflow-x-auto` by hand; use `ScrollRegion`.
 
 ### Pill (`pill.tsx`)
 
@@ -190,6 +194,19 @@ IconMCP only (https://iconmcp.com, original outline icons, MIT licence; the noti
 
 **Adding a shadcn component.** `components.json` still says `"iconLibrary": "lucide"`: shadcn has no IconMCP option, and without the key it falls back to lucide anyway. So `npx shadcn add ...` writes lucide imports. Before committing, replace them with the matching icons from `@/components/icons` (add any that are missing as above) and remove `lucide-react` if the CLI installed it. `app/design-system.test.ts` fails until you do.
 
+### Focus
+
+Keyboard focus is a 2 px `--ring` outline (`#C71F07`), 2 px outside the control. The browser default comes from `globals.css`. A control that sets its own drops the default and writes all five classes:
+
+`outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`
+
+`focus-visible:outline-solid` is not optional: in Tailwind 4, `outline-none` sets `--tw-outline-style: none`, and `outline-2` reads that variable, so without it the outline never shows. Text fields show focus as a `brand-500` border instead; menu items as a highlighted row. The guard test fails any class list with `outline-none` that does neither.
+
+### Dialogs and page titles
+
+- Dialogs use `dialog.tsx` (Base UI): modal, focus stays inside, Esc closes and focus returns to the button that opened it. A confirmation that replaces a button in place moves focus to its Cancel, and back on Cancel (`delete-site-button.tsx`).
+- Every page sets a tab title; the root layout adds ` · crawlseo`. A page of one site uses `export const generateMetadata = siteMetadata("Keywords")` (`lib/page-title.ts`) for "Keywords · quilltab.app · crawlseo"; other pages export `metadata = { title }`.
+
 ## Do and don't, in short
 
 | Do | Don't |
@@ -202,5 +219,7 @@ IconMCP only (https://iconmcp.com, original outline icons, MIT licence; the noti
 | IconMCP icons from `@/components/icons` at 16 px | lucide, emoji or glyphs as icons, or per-icon sizes |
 | `Page` with the shared header, `width="narrow"` for a set-up page | A hand-made header or a page-level max width |
 | "Not measured" as its own state | A zero for something not measured |
+| `outline-none` with `focus-visible:outline-solid` and the rest of the focus classes | `outline-none` alone, or `outline-2` without `outline-solid` |
+| `border-input` on every text field, select and textarea | `border-border` on a field: too faint to find it |
 
 Two literals stay outside the theme because they cannot read a CSS variable: the viewport `themeColor` in `app/layout.tsx` and the manifest colours in `app/manifest.ts`. The guard test checks they equal `--surface-sidebar`.

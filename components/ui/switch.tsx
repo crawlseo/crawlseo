@@ -48,7 +48,7 @@ export function Switch({
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        "inline-flex items-center gap-2.5 rounded-md text-left text-small text-text-strong outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed",
+        "inline-flex items-center gap-2.5 rounded-md text-left text-small text-text-strong outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed",
         className
       )}
     >
@@ -88,7 +88,7 @@ export function SwitchLink({
       href={href}
       title={title}
       className={cn(
-        "inline-flex h-9 items-center gap-2 rounded-md text-small text-text-strong no-underline outline-none transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        "inline-flex h-9 items-center gap-2 rounded-md text-small text-text-strong no-underline outline-none transition-colors hover:text-text focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         className
       )}
     >

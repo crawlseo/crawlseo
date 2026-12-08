@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SwitchLink } from "./switch";
 
-// WCAG 2.5.3: the link's accessible name starts with the text it shows.
+// The link's accessible name starts with the text it shows, so voice users can say it.
 describe("SwitchLink", () => {
   it("is named by its visible text and state, and keeps the title tooltip", () => {
     const html = renderToStaticMarkup(

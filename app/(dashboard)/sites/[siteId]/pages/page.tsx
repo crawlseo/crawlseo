@@ -10,6 +10,9 @@ import { PagesTable, type IndexState, type PageRowData } from "@/components/site
 import { formatDay } from "@/lib/format";
 import { getPeriod } from "@/lib/period-server";
 import { periodPhrase } from "@/lib/period";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Pages");
 
 interface PagesPageProps {
   params: Promise<{ siteId: string }>;

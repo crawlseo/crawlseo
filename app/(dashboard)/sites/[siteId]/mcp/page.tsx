@@ -5,6 +5,9 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
 import { dataAsOf } from "@/lib/data-as-of";
 import { McpPageContent } from "@/components/mcp/mcp-page-content";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("AI & MCP");
 
 interface Props {
   params: Promise<{ siteId: string }>;

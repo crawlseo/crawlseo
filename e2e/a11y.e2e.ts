@@ -4,8 +4,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./support/session";
 
-// axe-core with the WCAG 2.2 A and AA rules on every app screen, at desktop and
-// phone width. A violation that is not in a11y-baseline.json fails the run.
+// axe-core, with the rule tags in TAGS, on every app screen at desktop and
+// phone width, plus each screen's tab title. A violation that is not in
+// a11y-baseline.json fails the run.
 // Public pages always run; signed-in pages run when E2E_DATABASE_URL is set
 // (see playwright.config.ts). A11Y_REPORT_DIR writes every result as JSON.
 
@@ -17,22 +18,22 @@ const VIEWPORTS = [
 ] as const;
 
 const PUBLIC_ROUTES = [
-  { name: "login", path: "/login" },
-  { name: "404", path: "/this-page-does-not-exist" },
+  { name: "login", path: "/login", title: "Sign in · crawlseo" },
+  { name: "404", path: "/this-page-does-not-exist", title: "Page not found · crawlseo" },
 ];
 
-// {site} is the demo site's id.
+// {site} is the demo site's id; quilltab.app is its domain (scripts/seed-demo.ts).
 const SIGNED_IN_ROUTES = [
-  { name: "sites", path: "/sites" },
-  { name: "overview", path: "/sites/{site}" },
-  { name: "keywords", path: "/sites/{site}/keywords" },
-  { name: "pages", path: "/sites/{site}/pages" },
-  { name: "crawl", path: "/sites/{site}/crawl" },
-  { name: "vitals", path: "/sites/{site}/vitals" },
-  { name: "alerts", path: "/sites/{site}/alerts" },
-  { name: "keyword-research", path: "/sites/{site}/keyword-research" },
-  { name: "site-settings", path: "/sites/{site}/settings" },
-  { name: "settings", path: "/settings" },
+  { name: "sites", path: "/sites", title: "All sites · crawlseo" },
+  { name: "overview", path: "/sites/{site}", title: "Overview · quilltab.app · crawlseo" },
+  { name: "keywords", path: "/sites/{site}/keywords", title: "Keywords · quilltab.app · crawlseo" },
+  { name: "pages", path: "/sites/{site}/pages", title: "Pages · quilltab.app · crawlseo" },
+  { name: "crawl", path: "/sites/{site}/crawl", title: "Crawl / Audit · quilltab.app · crawlseo" },
+  { name: "vitals", path: "/sites/{site}/vitals", title: "Core Web Vitals · quilltab.app · crawlseo" },
+  { name: "alerts", path: "/sites/{site}/alerts", title: "Alerts · quilltab.app · crawlseo" },
+  { name: "keyword-research", path: "/sites/{site}/keyword-research", title: "Keyword research · quilltab.app · crawlseo" },
+  { name: "site-settings", path: "/sites/{site}/settings", title: "Site settings · quilltab.app · crawlseo" },
+  { name: "settings", path: "/settings", title: "Settings · crawlseo" },
 ];
 
 type Baseline = {
@@ -90,6 +91,7 @@ for (const vp of VIEWPORTS) {
       test(`${r.name} has no new violations`, async ({ page }) => {
         await page.goto(r.path);
         await page.waitForLoadState("networkidle");
+        await expect(page).toHaveTitle(r.title);
         expect(await scan(page, r.name, vp.name)).toEqual([]);
       });
     }
@@ -106,6 +108,7 @@ for (const vp of VIEWPORTS) {
         test(`${r.name} has no new violations`, async ({ page }) => {
           await page.goto(r.path.replace("{site}", siteId));
           await page.waitForLoadState("networkidle");
+          await expect(page).toHaveTitle(r.title);
           expect(await scan(page, r.name, vp.name)).toEqual([]);
         });
       }

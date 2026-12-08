@@ -10,6 +10,9 @@ import { Pill } from "@/components/ui/pill";
 import { ScrollRegion } from "@/components/ui/scroll-region";
 import { getPeriod } from "@/lib/period-server";
 import { periodPhrase } from "@/lib/period";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Opportunities");
 
 interface Props {
   params: Promise<{ siteId: string }>;

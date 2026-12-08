@@ -42,7 +42,7 @@ export function UserMenu({
           aria-label={collapsed ? `${label}: account menu` : undefined}
           title={collapsed ? label : undefined}
           className={cn(
-            "flex items-center rounded-md text-left transition-colors outline-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-popup-open:bg-bg-section",
+            "flex items-center rounded-md text-left transition-colors outline-none hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-popup-open:bg-bg-section",
             collapsed ? "size-10 justify-center" : "h-11 w-full gap-2.5 px-2"
           )}
         >

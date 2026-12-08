@@ -1,10 +1,1 @@
-{
-  "contrastPairs": [
-    {
-      "fg": "#ffffff",
-      "bg": "#e8330c",
-      "note": "Primary button label on --button-primary, 4.28:1 (1.4.3 asks 4.5:1). Under review; remove this entry once the token changes."
-    }
-  ],
-  "known": []
-}
+{ "contrastPairs": [], "known": [] }

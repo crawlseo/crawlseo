@@ -145,7 +145,7 @@ export function MetricTable({
 }
 
 export const filterInputClass =
-  "h-9 rounded-md border border-border bg-bg-section px-3 text-[14px] text-text-strong placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none";
+  "h-9 rounded-md border border-input bg-bg-section px-3 text-[14px] text-text-strong placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none";
 
 /** Shared search field used above every metric table. */
 export function SearchField({
