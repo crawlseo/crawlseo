@@ -5,14 +5,15 @@
 
 export async function fetchSuggestions(
   query: string,
-  language = "en"
+  market: { language: string; country: string }
 ): Promise<string[]> {
   if (!query.trim()) return [];
 
   const url = new URL("https://suggestqueries.google.com/complete/search");
   url.searchParams.set("client", "firefox");
   url.searchParams.set("q", query);
-  url.searchParams.set("hl", language);
+  url.searchParams.set("hl", market.language);
+  url.searchParams.set("gl", market.country.toLowerCase());
 
   try {
     const res = await fetch(url.toString(), {

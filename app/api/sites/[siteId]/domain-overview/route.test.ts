@@ -17,6 +17,10 @@ vi.mock("@/lib/seo-metrics", () => ({ getSitePeriodMetrics }));
 
 import { GET } from "./route";
 
+// The market every DataForSEO organic call receives for a site with none saved.
+const US = expect.objectContaining({ locationCode: 2840, languageCode: "en" });
+const US_SUMMARY = { label: "United States · English", country: "US", language: "en" };
+
 const overview = {
   organicKeywords: 120, organicTraffic: 300, organicCost: 40,
   backlinks: 0, referringDomains: 0,
@@ -39,7 +43,7 @@ function get(domain?: string) {
 beforeEach(() => {
   vi.resetAllMocks();
   auth.mockResolvedValue({ user: { id: "user-1" } });
-  db.site.findUnique.mockResolvedValue({ userId: "user-1", domain: "own.example" });
+  db.site.findUnique.mockResolvedValue({ userId: "user-1", domain: "own.example", marketCountry: null, marketLanguage: null });
   domainOverview.mockResolvedValue(overview);
   backlinksOverview.mockResolvedValue(backlinks);
   getSitePeriodMetrics.mockResolvedValue(metrics);
@@ -50,9 +54,9 @@ describe("GET /api/sites/[siteId]/domain-overview", () => {
     const response = await get();
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      source: "dataforseo", domain: "own.example", overview, backlinks,
+      source: "dataforseo", domain: "own.example", market: US_SUMMARY, overview, backlinks,
     });
-    expect(domainOverview).toHaveBeenCalledWith("user-1", "own.example");
+    expect(domainOverview).toHaveBeenCalledWith("user-1", "own.example", US);
     expect(backlinksOverview).toHaveBeenCalledWith("user-1", "own.example");
   });
 
@@ -67,9 +71,9 @@ describe("GET /api/sites/[siteId]/domain-overview", () => {
     const response = await get(input);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      source: "dataforseo", domain: target, overview, backlinks,
+      source: "dataforseo", domain: target, market: US_SUMMARY, overview, backlinks,
     });
-    expect(domainOverview).toHaveBeenCalledWith("user-1", target);
+    expect(domainOverview).toHaveBeenCalledWith("user-1", target, US);
     expect(backlinksOverview).toHaveBeenCalledWith("user-1", target);
     expect(getSitePeriodMetrics).not.toHaveBeenCalled();
   });
@@ -91,7 +95,8 @@ describe("GET /api/sites/[siteId]/domain-overview", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       source: summary ? "dataforseo" : "none",
-      domain: "competitor.com", overview: null, backlinks: summary,
+      // No organic numbers, so no market to name: backlinks have none.
+      domain: "competitor.com", market: null, overview: null, backlinks: summary,
     });
     expect(getSitePeriodMetrics).not.toHaveBeenCalled();
   });
@@ -114,7 +119,7 @@ describe("GET /api/sites/[siteId]/domain-overview", () => {
       domainOverview.mockResolvedValue(null);
       const response = await get(domain);
       expect(await response.json()).toMatchObject({ source: "gsc", domain: "www.own-site.com", metrics });
-      expect(domainOverview).toHaveBeenCalledWith("user-1", "www.own-site.com");
+      expect(domainOverview).toHaveBeenCalledWith("user-1", "www.own-site.com", US);
       expect(backlinksOverview).toHaveBeenCalledWith("user-1", "www.own-site.com");
       expect(getSitePeriodMetrics).toHaveBeenCalledWith("site-1", 28);
     }
@@ -172,5 +177,16 @@ describe("GET /api/sites/[siteId]/domain-overview", () => {
     expect((await get("competitor.com")).status).toBe(404);
     expect(domainOverview).not.toHaveBeenCalled();
     expect(backlinksOverview).not.toHaveBeenCalled();
+  });
+
+  it("measures the own site and a competitor in the site's saved market", async () => {
+    db.site.findUnique.mockResolvedValue({ userId: "user-1", domain: "own.example", marketCountry: "SE", marketLanguage: "sv" });
+    const sweden = expect.objectContaining({ locationCode: 2752, languageCode: "sv" });
+    const own = await (await get()).json();
+    const rival = await (await get("competitor.se")).json();
+    expect(domainOverview).toHaveBeenNthCalledWith(1, "user-1", "own.example", sweden);
+    expect(domainOverview).toHaveBeenNthCalledWith(2, "user-1", "competitor.se", sweden);
+    expect(own.market).toEqual({ label: "Sweden · Swedish", country: "SE", language: "sv" });
+    expect(rival.market).toEqual(own.market);
   });
 });

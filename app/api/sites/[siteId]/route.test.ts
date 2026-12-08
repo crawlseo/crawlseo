@@ -7,6 +7,8 @@ const { db, tx, lookup, row } = vi.hoisted(() => {
     domain: "quilltab.app",
     gscProperty: "sc-domain:quilltab.app",
     bingSite: "https://old.example/" as string | null,
+    marketCountry: null as string | null,
+    marketLanguage: null as string | null,
   };
   const update = vi.fn(async ({ data }: { data: Partial<typeof row> }) => {
     Object.assign(row, data);
@@ -68,6 +70,8 @@ beforeEach(() => {
     domain: "quilltab.app",
     gscProperty: "sc-domain:quilltab.app",
     bingSite: "https://old.example/",
+    marketCountry: null,
+    marketLanguage: null,
   });
   tx.$queryRaw.mockImplementation(async () => [{ bingSite: row.bingSite }]);
   lookup.mockImplementation(async (host: string) => {
@@ -233,6 +237,56 @@ describe("PUT /api/sites/[siteId] with a Bing property", () => {
   it("rejects a property that is not an http(s) URL", async () => {
     expect((await put({ bingSite: "ftp://new.example/" })).status).toBe(400);
     expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.site.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /api/sites/[siteId] market", () => {
+  it("saves a supported country and language", async () => {
+    const res = await put({ market: { country: "SE", language: "sv" } });
+
+    expect(res.status).toBe(200);
+    expect(db.site.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { marketCountry: "SE", marketLanguage: "sv" } })
+    );
+    expect(row).toMatchObject({ marketCountry: "SE", marketLanguage: "sv" });
+    // A market change touches neither the Bing rows nor the domain.
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(row.domain).toBe("quilltab.app");
+  });
+
+  it("saves a country's second language", async () => {
+    expect((await put({ market: { country: "CH", language: "fr" } })).status).toBe(200);
+    expect(row).toMatchObject({ marketCountry: "CH", marketLanguage: "fr" });
+  });
+
+  it("goes back to the default with null", async () => {
+    Object.assign(row, { marketCountry: "SE", marketLanguage: "sv" });
+    expect((await put({ market: null })).status).toBe(200);
+    expect(row).toMatchObject({ marketCountry: null, marketLanguage: null });
+  });
+
+  it("leaves the market alone when the body has none", async () => {
+    Object.assign(row, { marketCountry: "SE", marketLanguage: "sv" });
+    expect((await put({ gscProperty: "sc-domain:quilltab.app" })).status).toBe(200);
+    expect(db.site.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.not.objectContaining({ marketCountry: expect.anything() }) })
+    );
+    expect(row).toMatchObject({ marketCountry: "SE", marketLanguage: "sv" });
+  });
+
+  it.each([
+    ["a language the country does not have", { country: "SE", language: "en" }],
+    ["an unknown country", { country: "ZZ", language: "en" }],
+    ["a lower-case country", { country: "se", language: "sv" }],
+    ["a DataForSEO location code instead of a country", { country: 2752, language: "sv" }],
+    ["a country alone", { country: "SE" }],
+    ["a string", "SE"],
+    ["an empty object", {}],
+  ])("rejects %s without writing", async (_, market) => {
+    const res = await put({ market });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/country and language/);
     expect(db.site.update).not.toHaveBeenCalled();
   });
 });

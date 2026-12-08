@@ -4,6 +4,8 @@ import { useState } from "react";
 import { AlertIcon, BookmarkIcon, CheckIcon, LoaderCircleIcon, SearchIcon } from "@/components/icons";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { MarketLabel } from "@/components/research/market-label";
+import type { MarketSummary } from "@/lib/dataforseo/market";
 
 type KeywordResult = {
   keyword: string;
@@ -17,14 +19,19 @@ type KeywordResult = {
 export function KeywordResearchClient({
   siteId,
   hasDataForSEO,
+  market,
 }: {
   siteId: string;
   hasDataForSEO: boolean;
+  /** The site's market, before a search; a search answers with the one it used. */
+  market: MarketSummary;
 }) {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<KeywordResult[]>([]);
   const [source, setSource] = useState<string | null>(null);
+  const [resultMarket, setResultMarket] = useState<MarketSummary | null>(null);
+  const [searched, setSearched] = useState("");
   const [savedSet, setSavedSet] = useState<Set<string>>(new Set());
   const [savingSet, setSavingSet] = useState<Set<string>>(new Set());
 
@@ -35,6 +42,8 @@ export function KeywordResearchClient({
     setLoading(true);
     setResults([]);
     setSource(null);
+    setResultMarket(null);
+    setSearched(query.trim());
 
     try {
       const res = await fetch(
@@ -43,6 +52,7 @@ export function KeywordResearchClient({
       const data = await res.json();
       setResults(data.keywords ?? []);
       setSource(data.source ?? null);
+      setResultMarket(data.market ?? null);
     } catch {
       setResults([]);
     } finally {
@@ -97,6 +107,15 @@ export function KeywordResearchClient({
         </div>
       )}
 
+      {/* The market the numbers are for, and where to change it */}
+      <p className="flex flex-wrap items-center gap-2 text-small text-muted-foreground">
+        Keyword data for
+        <MarketLabel label={market.label} />
+        <Link href={`/sites/${siteId}/settings#market`} className="text-link">
+          Change market
+        </Link>
+      </p>
+
       {/* Search input */}
       <form onSubmit={handleSearch} className="flex gap-2">
         <div className="relative flex-1">
@@ -126,6 +145,12 @@ export function KeywordResearchClient({
       {/* Results */}
       {results.length > 0 && (
         <div className="panel overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+            <p className="text-small text-muted-foreground">
+              Ideas for <span className="font-medium text-text-strong">{searched}</span>
+            </p>
+            <MarketLabel label={(resultMarket ?? market).label} />
+          </div>
           {source === "autocomplete" && (
             <div className="border-b border-border bg-bg-soft px-4 py-2 text-xs text-muted-foreground">
               Showing Google Autocomplete suggestions: volume and difficulty data
@@ -216,6 +241,7 @@ export function KeywordResearchClient({
           <div className="border-t border-border bg-bg-soft px-4 py-2 text-xs text-muted-foreground">
             {results.length} keyword{results.length !== 1 ? "s" : ""} found
             {source === "dataforseo" ? " via DataForSEO" : " via Google Autocomplete"}
+            {` for ${(resultMarket ?? market).label}`}
           </div>
         </div>
       )}

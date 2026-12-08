@@ -5,10 +5,14 @@ import { AlertIcon, ArrowLeftRightIcon, GlobeIcon, LoaderCircleIcon, SearchIcon 
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
+import { MarketLabel } from "@/components/research/market-label";
+import type { MarketSummary } from "@/lib/dataforseo/market";
 
 type DomainData = {
   source: string;
   domain: string;
+  /** The market of the organic numbers; null when they did not come from DataForSEO. */
+  market?: MarketSummary | null;
   overview: {
     organicKeywords: number;
     organicTraffic: number;
@@ -33,10 +37,13 @@ export function DomainOverviewClient({
   siteId,
   domain,
   hasDataForSEO,
+  market,
 }: {
   siteId: string;
   domain: string;
   hasDataForSEO: boolean;
+  /** The site's market: both domains are measured in it. */
+  market: MarketSummary;
 }) {
   const [ownData, setOwnData] = useState<DomainData | null>(null);
   const [competitorDomain, setCompetitorDomain] = useState("");
@@ -109,6 +116,16 @@ export function DomainOverviewClient({
             </p>
           </div>
         </div>
+      )}
+
+      {hasDataForSEO && (
+        <p className="flex flex-wrap items-center gap-2 text-small text-muted-foreground">
+          Organic numbers for
+          <MarketLabel label={market.label} />
+          <Link href={`/sites/${siteId}/settings#market`} className="text-link">
+            Change market
+          </Link>
+        </p>
       )}
 
       {/* Load own domain / Compare competitor */}
@@ -185,7 +202,10 @@ function DomainCard({ data, label }: { data: DomainData; label: string }) {
             {data.domain}
           </h3>
         </div>
-        <Pill tone="muted">{sourceLabel(data.source)}</Pill>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {data.market && <MarketLabel label={data.market.label} />}
+          <Pill tone="muted">{sourceLabel(data.source)}</Pill>
+        </div>
       </div>
 
       {data.overview ? (

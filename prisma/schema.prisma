@@ -124,6 +124,10 @@ model Site {
   domain      String   // e.g. "quilltab.app"
   gscProperty String?  // e.g. "sc-domain:quilltab.app"
   bingSite    String?  // e.g. "https://quilltab.app/" (Bing's own URL form)
+  // The market DataForSEO is asked about (lib/dataforseo/market.ts). Null on
+  // both is the default, United States / English.
+  marketCountry  String? // ISO 3166-1 alpha-2, e.g. "SE"
+  marketLanguage String? // DataForSEO language_code, e.g. "sv"
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
