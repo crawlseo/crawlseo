@@ -187,5 +187,10 @@ describe("sitemap URLs kept for the index status check", () => {
     stubWithSitemap(null);
     await runSiteCrawl("s1", "quilltab.app", 50);
     expect((await db.siteSitemap.findUniqueOrThrow({ where: { siteId: "s1" } })).urls).toEqual(kept);
+
+    // A sitemap read and empty replaces the list: its pages are gone.
+    stubWithSitemap("<urlset></urlset>");
+    await runSiteCrawl("s1", "quilltab.app", 50);
+    expect((await db.siteSitemap.findUniqueOrThrow({ where: { siteId: "s1" } })).urls).toEqual([]);
   });
 });

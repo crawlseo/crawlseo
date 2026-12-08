@@ -1210,6 +1210,8 @@ async function executeCrawl(
   let sitemapUrls: string[] = [];
   /** The sitemap's URLs as written: normalizeUrl drops a trailing slash, and Google only knows the exact URL. */
   const exactSitemapUrls: string[] = [];
+  /** A urlset was read, even an empty one: its list replaces the one kept from before. */
+  let sitemapRead = false;
   // Sitemap: lines are free text; a malformed one is ignored, not fatal. One
   // that names a default location is checked (and counted) once.
   const sitemapCandidates = [
@@ -1259,11 +1261,13 @@ async function executeCrawl(
       for (const child of childSitemaps) {
         const childXml = await sitemapText(child);
         if (childXml) {
+          if (childXml.includes("<urlset")) sitemapRead = true;
           appendAll(sitemapUrls, parseSitemapUrls(childXml, origin));
           appendAll(exactSitemapUrls, parseSitemapLocs(childXml));
         }
       }
     } else {
+      if (xml.includes("<urlset")) sitemapRead = true;
       appendAll(sitemapUrls, parseSitemapUrls(xml, origin));
       appendAll(exactSitemapUrls, parseSitemapLocs(xml));
     }
@@ -1710,12 +1714,13 @@ async function executeCrawl(
   const finalIssues = await countVisibleIssues(db, crawlId);
 
   // For the index status check. A crawl that read no sitemap keeps the list
-  // from before, and a list that cannot be stored must not fail the crawl.
+  // from before; one that read an empty sitemap stores the empty list. A list
+  // that cannot be stored must not fail the crawl.
   const keptSitemapUrls = [...new Set(exactSitemapUrls.map(decodeXmlEntities).filter((u) => isHttpUrl(u) && sameHost(u, seedUrl) && !/[\u0000-\u001f]/.test(u)))].slice(
     0,
     MAX_KEPT_SITEMAP_URLS
   );
-  if (keptSitemapUrls.length > 0) {
+  if (sitemapRead) {
     await db.siteSitemap
       .upsert({
         where: { siteId },

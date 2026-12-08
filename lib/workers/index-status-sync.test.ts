@@ -387,6 +387,13 @@ describe("cleanup", () => {
     expect(asked).toEqual([url("now")]);
   });
 
+  it("an empty sitemap clears the old rows of pages out of the index", async () => {
+    await crawl([]);
+    await seed("old", { verdict: "FAIL", coverageState: "Not found (404)", inspectedAt: ago(60 * DAY) });
+    await run();
+    expect(await db.indexStatus.count()).toBe(0);
+  });
+
   it("deletes nothing when the sitemap has no URL the property covers", async () => {
     await crawl([{ path: "x", host: "quilltab.example" }]);
     await seed("old", { inspectedAt: ago(60 * DAY) });

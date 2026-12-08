@@ -145,8 +145,9 @@ export async function syncIndexStatus(
     else result.notIndexed++;
   }
 
-  // Rows of URLs the sitemap no longer has; an empty URL set (nothing the property covers) deletes nothing.
-  if (urls.length > 0) {
+  // Rows of URLs the sitemap no longer has. An empty sitemap clears them too, but
+  // a sitemap the property covers none of deletes nothing (a wrong property, not a gone page).
+  if (urls.length > 0 || (sitemap.urls as string[]).length === 0) {
     const cutoff = new Date(now - KEEP_GONE_MS);
     const gone = [...known.values()].filter((r) => !crawled.has(r.url) && r.verdict !== INDEXED && r.inspectedAt < cutoff).map((r) => r.id);
     await db.indexStatus.deleteMany({ where: { id: { in: gone } } });
