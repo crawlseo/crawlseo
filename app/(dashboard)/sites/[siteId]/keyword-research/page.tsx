@@ -4,6 +4,9 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
 import { KeywordResearchClient } from "@/components/research/keyword-research-client";
 import { marketSummary, resolveMarket } from "@/lib/dataforseo/market";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Keyword research");
 
 interface Props {
   params: Promise<{ siteId: string }>;

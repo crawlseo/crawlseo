@@ -59,6 +59,7 @@ export function VitalsTable({ rows }: { rows: VitalsRowData[] }) {
         </div>
       ) : (
         <MetricTable
+          label="Core Web Vitals table"
           sort={sort}
           onSort={toggle}
           headers={HEADERS}

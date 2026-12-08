@@ -9,6 +9,9 @@ import { CsvExportButton } from "@/components/ui/csv-export-button";
 import { KeywordsTable } from "@/components/sites/keywords-table";
 import { getPeriod } from "@/lib/period-server";
 import { periodPhrase } from "@/lib/period";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Keywords");
 
 interface KeywordsPageProps {
   params: Promise<{ siteId: string }>;

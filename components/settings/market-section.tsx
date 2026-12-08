@@ -91,7 +91,7 @@ export function MarketSection({
   return (
     <Card id="market" aria-labelledby="market-heading" className="scroll-mt-6">
       <CardHeader
-        as="h3"
+        as="h2"
         title={<span id="market-heading">Market</span>}
         description="Keyword research and domain overview ask DataForSEO about this country and language. Search volume, difficulty, CPC and organic traffic all depend on it."
         actions={

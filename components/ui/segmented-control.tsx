@@ -52,7 +52,7 @@ export function SegmentedControl<T extends string>({
             disabled={disabled}
             onClick={() => onChange(s.value)}
             className={cn(
-              "rounded-[5px] font-medium whitespace-nowrap transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-50",
+              "rounded-[5px] font-medium whitespace-nowrap transition-colors outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-50",
               size === "sm" ? "h-7 px-2.5 text-caption" : "h-8 px-3 text-small",
               chosen ? CHOSEN[s.tone ?? "neutral"] : "text-muted-foreground hover:text-text-strong"
             )}

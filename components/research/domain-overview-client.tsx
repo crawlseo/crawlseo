@@ -147,13 +147,17 @@ export function DomainOverviewClient({
         {hasDataForSEO && (
           <form onSubmit={handleCompare} className="flex flex-1 gap-2">
             <div className="relative flex-1">
-              <ArrowLeftRightIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <label htmlFor="competitor-domain" className="sr-only">
+                Competitor domain
+              </label>
+              <ArrowLeftRightIcon aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <input
+                id="competitor-domain"
                 type="text"
                 value={competitorDomain}
                 onChange={(e) => setCompetitorDomain(e.target.value)}
                 placeholder="Enter competitor domain..."
-                className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none"
+                className="w-full rounded-lg border border-input bg-background py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none"
               />
             </div>
             <button

@@ -5,6 +5,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { VitalsButton, IndexCheckButton } from "@/components/sites/action-buttons";
 import { VitalsTable } from "@/components/sites/vitals-table";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Core Web Vitals");
 
 interface Props {
   params: Promise<{ siteId: string }>;
@@ -57,7 +60,7 @@ export default async function VitalsPage({ params }: Props) {
       )}
 
       <div className="panel mt-6 p-5">
-        <h3 className="text-[15px] leading-5 font-semibold">Index coverage</h3>
+        <h2 className="text-[15px] leading-5 font-semibold">Index coverage</h2>
         <p className="mb-4 text-sm text-muted-foreground">
           Live URL Inspection for top pages (uses your GSC OAuth token)
         </p>

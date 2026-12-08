@@ -12,6 +12,9 @@ import { SyncButton } from "@/components/sites/sync-button";
 import { OnboardingChecklist } from "@/components/dashboard/onboarding-checklist";
 import { formatDay, formatDeltaPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "All sites" };
 
 /** The home: onboarding, then every site over the period of the header (lib/period.ts). */
 export default async function AllSitesPage() {

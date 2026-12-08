@@ -6,11 +6,10 @@ import { cn } from "@/lib/utils"
 /**
  * The one button. Four variants, three sizes, Inter 500 in sentence case,
  * 6px radius (docs/design/system.md). Primary is --button-primary with a
- * white label (4.28:1, the one accepted exception); there is one primary
- * per view. A link that looks like a button uses buttonVariants() on <Link>.
+ * white label (4.62:1); there is one primary per view. A link that looks like a button uses buttonVariants() on <Link>.
  */
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-md border font-sans font-medium whitespace-nowrap no-underline transition-colors duration-150 outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-md border font-sans font-medium whitespace-nowrap no-underline transition-colors duration-150 outline-none select-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {

@@ -24,6 +24,10 @@ import {
 } from "@/lib/crawler/page-stats";
 import { Pill } from "@/components/ui/pill";
 import { tableClasses } from "@/components/ui/table";
+import { ScrollRegion } from "@/components/ui/scroll-region";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Crawl / Audit");
 
 const ISSUE_ROWS = 200;
 
@@ -149,7 +153,7 @@ export default async function CrawlPage({ params, searchParams }: Props) {
               {issueTotal === 0 ? (
                 <p className="px-4 pt-2 pb-6 text-[13px] text-muted-foreground">No issues found</p>
               ) : (
-                <div className="overflow-x-auto">
+                <ScrollRegion label="Crawl issues table">
                   <table className="w-full min-w-[640px] text-[13px]">
                     <thead>
                       <tr className="border-b border-border">
@@ -193,7 +197,7 @@ export default async function CrawlPage({ params, searchParams }: Props) {
                       Showing {issues.length} of {issueTotal} issues, most severe first
                     </p>
                   )}
-                </div>
+                </ScrollRegion>
               )}
             </section>
 

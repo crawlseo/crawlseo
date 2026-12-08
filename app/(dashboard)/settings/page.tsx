@@ -16,6 +16,9 @@ import { instanceOrigin } from "@/lib/instance-origin";
 import { mcpStatus } from "@/lib/mcp-settings";
 import { getScheduleSettings, scheduleServerInfo } from "@/lib/user-settings";
 import { webhookStatus } from "@/lib/webhooks/status";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Settings" };
 
 /** Granted scopes from `User.googleTokens`, which keeps them in plain text next to the encrypted tokens. */
 function grantedScopes(stored: unknown): string[] {

@@ -1,0 +1,73 @@
+name: Accessibility
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  axe:
+    name: axe and keyboard checks
+    # Pinned: the Playwright in package.json has no Chromium for the newer ubuntu-latest image.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    # A throwaway database with demo data for the signed-in pages
+    # (e2e/global-setup.ts seeds it).
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: crawlseo
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: crawlseo_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crawlseo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      E2E_DATABASE_URL: postgresql://crawlseo:ci-only@localhost:5432/crawlseo_e2e
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Migrate the e2e database
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ env.E2E_DATABASE_URL }}
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # axe on every screen at 1440 and 390 px, tab titles, and the
+      # keyboard paths. A violation that is not in e2e/a11y-baseline.json
+      # fails the job.
+      - name: Run accessibility checks
+        run: npx playwright test e2e/a11y.e2e.ts e2e/keyboard.e2e.ts
+
+      - name: Upload results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7

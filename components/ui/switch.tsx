@@ -48,7 +48,7 @@ export function Switch({
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        "inline-flex items-center gap-2.5 rounded-md text-left text-small text-text-strong outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed",
+        "inline-flex items-center gap-2.5 rounded-md text-left text-small text-text-strong outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed",
         className
       )}
     >
@@ -62,8 +62,9 @@ export function Switch({
 }
 
 /**
- * A state shown as a switch whose change happens on another page. The link says
- * where it goes.
+ * A state shown as a switch whose change happens on another page. The link's
+ * name is its visible text followed by the state ("Alerts 2 rules, on"), so
+ * voice users can say what they see; `title` says where it goes.
  */
 export function SwitchLink({
   href,
@@ -78,7 +79,7 @@ export function SwitchLink({
   label: React.ReactNode;
   /** Shown after the label, e.g. "2 rules". */
   detail?: React.ReactNode;
-  /** What the link does, for the tooltip and screen readers. */
+  /** Where the link goes, shown as a tooltip. */
   title: string;
   className?: string;
 }) {
@@ -86,15 +87,15 @@ export function SwitchLink({
     <Link
       href={href}
       title={title}
-      aria-label={title}
       className={cn(
-        "inline-flex h-9 items-center gap-2 rounded-md text-small text-text-strong no-underline outline-none transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        "inline-flex h-9 items-center gap-2 rounded-md text-small text-text-strong no-underline outline-none transition-colors hover:text-text focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         className
       )}
     >
       <Track checked={checked} />
       <span className="font-medium">{label}</span>
       {detail && <span className="text-muted-foreground">{detail}</span>}
+      <span className="sr-only">{checked ? ", on" : ", off"}</span>
     </Link>
   );
 }

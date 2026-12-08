@@ -50,7 +50,7 @@ export function SiteSwitcher({
           aria-label={`Workspace: ${label}`}
           title={collapsed ? label : undefined}
           className={cn(
-            "flex items-center rounded-md border border-border bg-bg font-data text-[13px] text-text-strong transition-colors outline-none hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-popup-open:border-line-strong",
+            "flex items-center rounded-md border border-border bg-bg font-data text-[13px] text-text-strong transition-colors outline-none hover:border-line-strong focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-popup-open:border-line-strong",
             collapsed ? "size-10 justify-center" : "h-[38px] w-full justify-between gap-2 px-2.5"
           )}
         >

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SCHEDULE_DAY_CHOICES, type ScheduleView } from "@/lib/schedule-settings";
 
 const SELECT_CLASS =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand-500 focus:bg-bg focus:outline-none disabled:opacity-60 sm:w-64";
+  "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-brand-500 focus:bg-bg focus:outline-none disabled:opacity-60 sm:w-64";
 
 /** How an interval reads in the list. */
 export function intervalLabel(days: number): string {

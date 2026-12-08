@@ -26,8 +26,9 @@ export function Stat({
     >
       <p className="text-small text-muted-foreground">{label}</p>
       {empty ? (
-        <p className="font-data text-stat text-text-faint" aria-label="Nothing yet">
-          &#8211;
+        <p className="font-data text-stat text-muted-foreground">
+          <span aria-hidden>&#8211;</span>
+          <span className="sr-only">Nothing yet</span>
         </p>
       ) : (
         <p className="font-data text-stat font-medium text-text-strong">{value}</p>

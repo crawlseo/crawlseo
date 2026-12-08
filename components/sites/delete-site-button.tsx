@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { TrashIcon } from "@/components/icons";
@@ -15,6 +15,18 @@ export function DeleteSiteButton({
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [loading, setLoading] = useState(false);
+  // The confirm row replaces the button, so focus follows it: to Cancel when
+  // it opens, back to Delete site when it is cancelled.
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (confirming) cancelRef.current?.focus();
+    else if (returnFocus.current) {
+      returnFocus.current = false;
+      deleteRef.current?.focus();
+    }
+  }, [confirming]);
 
   async function handleDelete() {
     setLoading(true);
@@ -31,7 +43,7 @@ export function DeleteSiteButton({
 
   if (!confirming) {
     return (
-      <Button variant="danger" size="sm" onClick={() => setConfirming(true)}>
+      <Button ref={deleteRef} variant="danger" size="sm" onClick={() => setConfirming(true)}>
         <TrashIcon />
         Delete site
       </Button>
@@ -52,9 +64,13 @@ export function DeleteSiteButton({
         {loading ? "Deleting..." : "Yes, delete"}
       </Button>
       <Button
+        ref={cancelRef}
         variant="ghost"
         size="sm"
-        onClick={() => setConfirming(false)}
+        onClick={() => {
+          returnFocus.current = true;
+          setConfirming(false);
+        }}
       >
         Cancel
       </Button>

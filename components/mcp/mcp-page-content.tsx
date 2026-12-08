@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { CheckIcon, CopyIcon, KeyIcon, ShieldCheckIcon, TerminalIcon } from "@/components/icons";
 
 const TOOLS = [
@@ -74,9 +75,11 @@ function Command({ label, command }: { label: string; command: string }) {
         <div className="absolute top-2.5 right-2.5">
           <CopyButton text={command} />
         </div>
-        <pre className="overflow-x-auto rounded-lg border border-border bg-background p-4 pr-24 text-sm text-foreground">
-          <code>{command}</code>
-        </pre>
+        <ScrollRegion label={label} className="rounded-lg border border-border bg-background">
+          <pre className="p-4 pr-24 text-sm text-foreground">
+            <code>{command}</code>
+          </pre>
+        </ScrollRegion>
       </div>
     </div>
   );

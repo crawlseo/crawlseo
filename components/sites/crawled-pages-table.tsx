@@ -153,6 +153,7 @@ export function CrawledPagesTable({
         </div>
       ) : (
         <MetricTable
+          label="Crawled pages table"
           sort={sort}
           onSort={(key, dir) => {
             toggle(key, dir);

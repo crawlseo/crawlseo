@@ -5,6 +5,7 @@ import { ChevronDownIcon, ChevronsUpDownIcon, ChevronUpIcon } from "@/components
 import { cn } from "@/lib/utils";
 import { positionBand, formatPosition, formatCtr } from "@/lib/seo-metrics";
 import { tableClasses } from "@/components/ui/table";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 
 export function PositionBadge({ position }: { position: number }) {
   const band = positionBand(position);
@@ -72,12 +73,15 @@ export function sortRows<T>(rows: T[], sort: SortState): T[] {
 }
 
 export function MetricTable({
+  label,
   headers,
   children,
   footer,
   sort,
   onSort,
 }: {
+  /** Names the table's scroll box, e.g. "Keywords table". */
+  label: string;
   headers: MetricHeader[];
   children: React.ReactNode;
   footer?: React.ReactNode;
@@ -86,7 +90,7 @@ export function MetricTable({
 }) {
   return (
     <div className="panel overflow-hidden">
-      <div className="overflow-x-auto">
+      <ScrollRegion label={label}>
         <table className={cn(tableClasses.table, "min-w-[640px]")}>
           <thead>
             <tr className={tableClasses.head}>
@@ -132,7 +136,7 @@ export function MetricTable({
           </thead>
           <tbody className={tableClasses.body}>{children}</tbody>
         </table>
-      </div>
+      </ScrollRegion>
       {footer && (
         <div className={tableClasses.footer}>{footer}</div>
       )}
@@ -141,7 +145,7 @@ export function MetricTable({
 }
 
 export const filterInputClass =
-  "h-9 rounded-md border border-border bg-bg-section px-3 text-[14px] text-text-strong placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none";
+  "h-9 rounded-md border border-input bg-bg-section px-3 text-[14px] text-text-strong placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none";
 
 /** Shared search field used above every metric table. */
 export function SearchField({

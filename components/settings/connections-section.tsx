@@ -34,7 +34,7 @@ import { Pill } from "@/components/ui/pill";
 // is hard to scan. Labels, fields and messages share the cap; the buttons keep their own size.
 const FORM_MAX_WIDTH = "max-w-[560px]";
 const INPUT_CLASS =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand-500 focus:bg-bg focus:outline-none aria-invalid:border-danger";
+  "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-brand-500 focus:bg-bg focus:outline-none aria-invalid:border-danger";
 
 export type GoogleConnection = {
   connected: boolean;

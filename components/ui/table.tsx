@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 
 /**
  * The one table. Use the components below, or the class names in `tableClasses`
@@ -16,19 +17,23 @@ export const tableClasses = {
   footer: "border-t border-border bg-surface-inset px-4 py-3 text-caption text-muted-foreground",
 } as const;
 
-/** The scroll box: a table never makes the page scroll sideways. */
+/**
+ * The scroll box: a table never makes the page scroll sideways. `label` names
+ * the box for screen readers and keyboard users (see ScrollRegion).
+ */
 export function Table({
   className,
   minWidth,
+  label,
   children,
   ...rest
-}: React.TableHTMLAttributes<HTMLTableElement> & { minWidth?: number }) {
+}: React.TableHTMLAttributes<HTMLTableElement> & { minWidth?: number; label: string }) {
   return (
-    <div className="overflow-x-auto">
+    <ScrollRegion label={label}>
       <table className={cn(tableClasses.table, className)} style={minWidth ? { minWidth } : undefined} {...rest}>
         {children}
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 

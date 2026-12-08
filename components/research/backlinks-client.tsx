@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { AlertIcon, LinkIcon, LoaderCircleIcon, RefreshIcon } from "@/components/icons";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
@@ -119,7 +120,7 @@ export function BacklinksClient({
       {/* Backlinks table */}
       {loaded && backlinks.length > 0 && (
         <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+          <ScrollRegion label="Backlinks table">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left">
@@ -168,7 +169,7 @@ export function BacklinksClient({
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
           <div className="border-t border-border bg-bg-soft px-4 py-2 text-xs text-muted-foreground">
             {backlinks.length} backlink{backlinks.length !== 1 ? "s" : ""}
             {source === "dataforseo" ? " via DataForSEO" : " from crawl data"}

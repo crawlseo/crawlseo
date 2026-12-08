@@ -8,6 +8,9 @@ import { SavedKeywordsTable } from "@/components/sites/saved-keywords-table";
 import { getDateRange } from "@/lib/date-utils";
 import { getPeriod } from "@/lib/period-server";
 import { periodPhrase } from "@/lib/period";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Saved keywords");
 
 interface Props {
   params: Promise<{ siteId: string }>;

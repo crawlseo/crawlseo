@@ -9,10 +9,11 @@
  * point at them, so a colour is changed in one place. How to use them, with
  * do and don't: docs/design/system.md.
  *
- * Two values differ from the site so app text passes WCAG AA on the grey
- * surfaces the app has and the site does not: muted text is #616C75
- * (site #6C7780, 4.2:1 on #F5F5F5) and success text is #137A40 (site
- * #168346, 4.3:1 on #E7F6EC).
+ * Some values differ from the site so app text keeps its contrast on the
+ * grey surfaces the app has and the site does not: muted text is #616C75
+ * (site #6C7780, 4.2:1 on #F5F5F5), success text is #137A40 (site #168346,
+ * 4.3:1 on #E7F6EC), the primary button is #DE310B (site #E8330C, 4.28:1
+ * with white) and warning text is #92580A (was #A16207).
  */
 
 @theme inline {
@@ -207,14 +208,14 @@
   --ink-text: #ffffff;
   --ink-lead: #a1a1aa;
 
-  --button-primary: #e8330c;
+  --button-primary: #de310b;
   --button-primary-hover: #c71f07;
   --button-secondary: #f4f4f5;
   --button-secondary-hover: #ebebee;
 
   --success: #137a40;
   --success-bg: #e7f6ec;
-  --warning: #a16207;
+  --warning: #92580a;
   --warning-bg: #fffbeb;
   --danger: #be123c;
   --danger-bg: #fff1f2;
@@ -235,7 +236,7 @@
   --accent-foreground: var(--text-strong);
   --destructive: var(--danger);
   --border: var(--border-color);
-  --input: var(--border-color);
+  --input: #868d92; /* form field borders: 3.37:1 on white, 3.12:1 on #F6F6F7, 3.09:1 on #F5F5F5 */
   --ring: var(--brand-700);
   --sidebar: var(--surface-sidebar);
   --sidebar-foreground: var(--text);

@@ -7,8 +7,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { CsvExportButton } from "@/components/ui/csv-export-button";
 import { PositionBadge, NumCell, CtrCell } from "@/components/ui/data-table";
 import { Pill } from "@/components/ui/pill";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { getPeriod } from "@/lib/period-server";
 import { periodPhrase } from "@/lib/period";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Opportunities");
 
 interface Props {
   params: Promise<{ siteId: string }>;
@@ -224,9 +228,9 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div className="panel overflow-x-auto p-5">
+    <div className="panel p-5">
       <h3 className="mb-4 text-[15px] leading-5 font-semibold">{title}</h3>
-      {children}
+      <ScrollRegion label={title}>{children}</ScrollRegion>
     </div>
   );
 }

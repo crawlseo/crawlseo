@@ -191,6 +191,7 @@ export function KeywordsTable({ keywords }: { keywords: KeywordRow[] }) {
         </div>
       ) : (
         <MetricTable
+          label="Keywords table"
           sort={sort}
           onSort={toggle}
           headers={HEADERS}

@@ -23,6 +23,9 @@ import { getCrawlActivity } from "@/lib/jobs/site-jobs";
 import { cn } from "@/lib/utils";
 import { getPeriod } from "@/lib/period-server";
 import { periodPhrase } from "@/lib/period";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Overview");
 
 interface SitePageProps {
   params: Promise<{ siteId: string }>;

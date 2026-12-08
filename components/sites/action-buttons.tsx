@@ -133,7 +133,7 @@ export function CrawlButton({
             value={customValue}
             onChange={(e) => setCustomValue(e.target.value.replace(/\D/g, ""))}
             aria-label="Pages to crawl"
-            className="h-9 w-20 rounded-md border border-border bg-bg-section px-2 font-data text-[13px] text-text-strong outline-none focus:border-brand-500 focus:bg-bg"
+            className="h-9 w-20 rounded-md border border-input bg-bg-section px-2 font-data text-[13px] text-text-strong outline-none focus:border-brand-500 focus:bg-bg"
           />
         )}
         <Button

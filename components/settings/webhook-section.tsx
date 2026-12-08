@@ -8,7 +8,7 @@ import type { LastDelivery, WebhookStatus } from "@/lib/webhooks/status";
 
 const FORM_MAX_WIDTH = "max-w-[560px]";
 const INPUT_CLASS =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand-500 focus:bg-bg focus:outline-none aria-invalid:border-danger";
+  "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-brand-500 focus:bg-bg focus:outline-none aria-invalid:border-danger";
 
 /** The latest delivery in one line. */
 export function deliveryLine(d: LastDelivery): { ok: boolean; text: string } {

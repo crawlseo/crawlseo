@@ -9,6 +9,9 @@ import { BingSiteSection } from "@/components/settings/bing-site-section";
 import { MarketSection } from "@/components/settings/market-section";
 import { resolveMarket } from "@/lib/dataforseo/market";
 import { formatDay } from "@/lib/format";
+import { siteMetadata } from "@/lib/page-title";
+
+export const generateMetadata = siteMetadata("Site settings");
 
 interface Props {
   params: Promise<{ siteId: string }>;
@@ -61,9 +64,9 @@ export default async function SettingsPage({ params }: Props) {
       <div className="space-y-6">
         {/* Site info */}
         <div className="panel p-5">
-          <h3 className="text-[15px] leading-5 font-semibold text-text-strong">
+          <h2 className="text-[15px] leading-5 font-semibold text-text-strong">
             Site details
-          </h3>
+          </h2>
           <dl className="mt-4 space-y-3 text-sm">
             <div className="flex justify-between">
               <dt className="text-muted-foreground">Domain</dt>
@@ -112,9 +115,9 @@ export default async function SettingsPage({ params }: Props) {
 
         {/* Data summary */}
         <section aria-labelledby="stored-data-heading">
-          <h3 id="stored-data-heading" className="mb-3 text-[15px] leading-5 font-semibold text-text-strong">
+          <h2 id="stored-data-heading" className="mb-3 text-[15px] leading-5 font-semibold text-text-strong">
             Stored data
-          </h3>
+          </h2>
           <ul className="panel divide-y divide-border-soft">
             <DataStat label="Keyword records" value={site._count.keywords} />
             <DataStat label="Page records" value={site._count.pages} />
@@ -127,9 +130,9 @@ export default async function SettingsPage({ params }: Props) {
 
         {/* Danger zone */}
         <div className="panel border-danger/30 p-5">
-          <h3 className="text-[15px] leading-5 font-semibold text-danger">
+          <h2 className="text-[15px] leading-5 font-semibold text-danger">
             Danger zone
-          </h3>
+          </h2>
           <p className="mt-2 text-sm text-muted-foreground">
             Permanently delete this site and all associated data. This action
             cannot be undone.

@@ -69,7 +69,7 @@ function indexTitle(r: PageRowData): string | undefined {
   return `${before}${r.reason ?? "no reason given"}${since}`;
 }
 
-const Empty = () => <span className="text-text-faint">-</span>;
+const Empty = () => <span className="text-muted-foreground">-</span>;
 
 export function PagesTable({
   rows,
@@ -192,6 +192,7 @@ export function PagesTable({
         </div>
       ) : (
         <MetricTable
+          label="Pages table"
           sort={sort}
           onSort={toggle}
           headers={headers}

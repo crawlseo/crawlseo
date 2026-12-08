@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AlertIcon, BookmarkIcon, CheckIcon, LoaderCircleIcon, SearchIcon } from "@/components/icons";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { MarketLabel } from "@/components/research/market-label";
 import type { MarketSummary } from "@/lib/dataforseo/market";
 
@@ -119,13 +120,17 @@ export function KeywordResearchClient({
       {/* Search input */}
       <form onSubmit={handleSearch} className="flex gap-2">
         <div className="relative flex-1">
-          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <label htmlFor="seed-keyword" className="sr-only">
+            Seed keyword
+          </label>
+          <SearchIcon aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
+            id="seed-keyword"
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Enter a seed keyword..."
-            className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none"
+            className="w-full rounded-lg border border-input bg-background py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-500 focus:bg-bg focus:outline-none"
           />
         </div>
         <button
@@ -157,7 +162,7 @@ export function KeywordResearchClient({
               requires DataForSEO
             </div>
           )}
-          <div className="overflow-x-auto">
+          <ScrollRegion label="Keyword ideas table">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left">
@@ -237,7 +242,7 @@ export function KeywordResearchClient({
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
           <div className="border-t border-border bg-bg-soft px-4 py-2 text-xs text-muted-foreground">
             {results.length} keyword{results.length !== 1 ? "s" : ""} found
             {source === "dataforseo" ? " via DataForSEO" : " via Google Autocomplete"}
