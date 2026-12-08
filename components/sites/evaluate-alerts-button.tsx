@@ -35,7 +35,7 @@ export function EvaluateAlertsButton() {
 
   return (
     <div className="space-y-1 text-right">
-      <Button size="sm" variant="outline" disabled={loading} onClick={run}>
+      <Button size="sm" variant="secondary" disabled={loading} onClick={run}>
         {loading ? "Checking…" : "Evaluate now"}
       </Button>
       {msg && (

@@ -6,6 +6,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SaveKeywordForm } from "@/components/sites/saved-keyword-actions";
 import { SavedKeywordsTable } from "@/components/sites/saved-keywords-table";
 import { getDateRange } from "@/lib/date-utils";
+import { getPeriod } from "@/lib/period-server";
+import { periodPhrase } from "@/lib/period";
 
 interface Props {
   params: Promise<{ siteId: string }>;
@@ -26,8 +28,9 @@ export default async function SavedKeywordsPage({ params }: Props) {
     orderBy: { createdAt: "desc" },
   });
 
-  // Get latest keyword data for saved queries
-  const { start, end } = getDateRange(28);
+  // Keyword data of the saved queries over the period picked in the header.
+  const days = await getPeriod();
+  const { start, end } = getDateRange(days);
   const startDate = new Date(`${start}T00:00:00.000Z`);
   const endDate = new Date(`${end}T23:59:59.999Z`);
 
@@ -57,7 +60,8 @@ export default async function SavedKeywordsPage({ params }: Props) {
     <div>
       <PageHeader
         title="Saved keywords"
-        description="Track specific keywords over time."
+        description={`The keywords you track, with their Search Console numbers for ${periodPhrase(days)}.`}
+        slot={{ kind: "period", days }}
         actions={<SaveKeywordForm siteId={siteId} />}
       />
 

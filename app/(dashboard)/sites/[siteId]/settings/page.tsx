@@ -3,8 +3,11 @@ import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
+import { dataAsOf } from "@/lib/data-as-of";
 import { DeleteSiteButton } from "@/components/sites/delete-site-button";
 import { BingSiteSection } from "@/components/settings/bing-site-section";
+import { MarketSection } from "@/components/settings/market-section";
+import { resolveMarket } from "@/lib/dataforseo/market";
 import { formatDay } from "@/lib/format";
 
 interface Props {
@@ -22,6 +25,8 @@ export default async function SettingsPage({ params }: Props) {
       domain: true,
       gscProperty: true,
       bingSite: true,
+      marketCountry: true,
+      marketLanguage: true,
       createdAt: true,
       _count: {
         select: {
@@ -43,11 +48,14 @@ export default async function SettingsPage({ params }: Props) {
     select: { id: true },
   });
 
+  const market = resolveMarket(site);
+
   return (
     <div>
       <PageHeader
         title="Site settings"
         description={`Configuration and stored data for ${site.domain}. API keys and Google live in Settings and apply to all sites.`}
+        slot={{ kind: "as-of", date: await dataAsOf.gsc(siteId) }}
       />
 
       <div className="space-y-6">
@@ -81,6 +89,14 @@ export default async function SettingsPage({ params }: Props) {
             </div>
           </dl>
         </div>
+
+        {/* The country and language DataForSEO is asked about */}
+        <MarketSection
+          siteId={siteId}
+          country={market.country}
+          language={market.language}
+          saved={market.saved}
+        />
 
         {/* Bing Webmaster property: only with a Bing key */}
         {bingKey ? (

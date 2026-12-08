@@ -1,10 +1,11 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Bot, Check, CheckCircle2, Copy, KeyRound, Loader2 } from "lucide-react";
+import { CheckIcon, CircleCheckIcon, CopyIcon, KeyIcon, LoaderCircleIcon, RobotIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/lib/format";
 import type { McpKeyView, McpStatus } from "@/lib/mcp-settings";
+import { Pill } from "@/components/ui/pill";
 
 const INPUT_CLASS =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand-500 focus:bg-bg focus:outline-none aria-invalid:border-danger";
@@ -14,8 +15,8 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   return (
     <Button
       type="button"
-      size="xs"
-      variant="outline"
+      size="sm"
+      variant="secondary"
       aria-label={label}
       onClick={() => {
         void navigator.clipboard?.writeText(text);
@@ -23,7 +24,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         setTimeout(() => setCopied(false), 2000);
       }}
     >
-      {copied ? <Check className="text-success" aria-hidden /> : <Copy aria-hidden />}
+      {copied ? <CheckIcon className="text-success" aria-hidden /> : <CopyIcon aria-hidden />}
       {copied ? "Copied" : "Copy"}
     </Button>
   );
@@ -31,13 +32,9 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
 function OnOffBadge({ on }: { on: boolean }) {
   return on ? (
-    <span className="mono-label inline-flex shrink-0 items-center rounded-md border border-success/30 bg-success-bg px-2 py-0.5 text-[11px] leading-4 text-success">
-      On
-    </span>
+    <Pill tone="success" className="shrink-0">On</Pill>
   ) : (
-    <span className="mono-label inline-flex shrink-0 items-center rounded-md border border-border px-2 py-0.5 text-[11px] leading-4 text-muted-foreground">
-      Off
-    </span>
+    <Pill tone="muted" className="shrink-0">Off</Pill>
   );
 }
 
@@ -111,7 +108,7 @@ export function McpSection({ initial, endpoint }: { initial: McpStatus; endpoint
       <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
         <div className="flex min-w-0 items-start gap-3.5">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-bg-soft text-text-strong">
-            <Bot className="size-4" aria-hidden />
+            <RobotIcon aria-hidden />
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -129,13 +126,13 @@ export function McpSection({ initial, endpoint }: { initial: McpStatus; endpoint
         <Button
           type="button"
           size="sm"
-          variant={status.enabled ? "outline" : "default"}
+          variant={status.enabled ? "secondary" : "primary"}
           className="self-start sm:self-center"
           disabled={busy !== null}
           aria-pressed={status.enabled}
           onClick={() => void toggle()}
         >
-          {busy === "toggle" && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+          {busy === "toggle" && <LoaderCircleIcon className="animate-spin" aria-hidden />}
           {status.enabled ? "Turn off" : "Turn on"}
         </Button>
       </div>
@@ -157,7 +154,7 @@ export function McpSection({ initial, endpoint }: { initial: McpStatus; endpoint
               className={INPUT_CLASS}
             />
             <Button type="submit" size="sm" className="shrink-0 self-center" disabled={busy !== null || !name.trim()}>
-              {busy === "create" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <KeyRound aria-hidden />}
+              {busy === "create" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <KeyIcon aria-hidden />}
               Create key
             </Button>
           </div>
@@ -190,7 +187,7 @@ export function McpSection({ initial, endpoint }: { initial: McpStatus; endpoint
             role={message.ok ? "status" : "alert"}
             className={message.ok ? "flex items-center gap-1.5 text-xs text-success" : "text-xs text-danger"}
           >
-            {message.ok && <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />}
+            {message.ok && <CircleCheckIcon className="shrink-0" aria-hidden />}
             {message.text}
           </p>
         )}
@@ -210,19 +207,19 @@ export function McpSection({ initial, endpoint }: { initial: McpStatus; endpoint
                 </div>
                 {confirming === k.id ? (
                   <div className="flex shrink-0 gap-2">
-                    <Button type="button" size="xs" variant="destructive" disabled={busy !== null} onClick={() => void revoke(k)}>
-                      {busy === k.id && <Loader2 className="animate-spin" aria-hidden />}
+                    <Button type="button" size="sm" variant="danger" disabled={busy !== null} onClick={() => void revoke(k)}>
+                      {busy === k.id && <LoaderCircleIcon className="animate-spin" aria-hidden />}
                       Revoke &quot;{k.name}&quot;
                     </Button>
-                    <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={() => setConfirming(null)}>
+                    <Button type="button" size="sm" variant="secondary" disabled={busy !== null} onClick={() => setConfirming(null)}>
                       Cancel
                     </Button>
                   </div>
                 ) : (
                   <Button
                     type="button"
-                    size="xs"
-                    variant="outline"
+                    size="sm"
+                    variant="secondary"
                     className="shrink-0 self-start sm:self-center"
                     disabled={busy !== null}
                     onClick={() => setConfirming(k.id)}

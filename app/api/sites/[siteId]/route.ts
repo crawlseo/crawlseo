@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { assertPublicDomain } from "@/lib/crawler/engine";
 import { siteDomainFromProperty } from "@/lib/site-domain";
+import { findMarket } from "@/lib/dataforseo/market";
 import { canUpdateSite, siteDeleted } from "@/lib/site-policy";
 
 export async function GET(
@@ -85,11 +86,29 @@ export async function PUT(
       return Response.json({ error: "Unauthorized" }, { status: 403 });
     }
 
-    const { domain, gscProperty, bingSite } = (await req.json()) as {
+    const { domain, gscProperty, bingSite, market } = (await req.json()) as {
       domain?: string;
       gscProperty?: string;
       bingSite?: string;
+      market?: { country?: unknown; language?: unknown } | null;
     };
+
+    // The DataForSEO market: a supported country and language pair, or null
+    // for the default (United States / English). Undefined leaves it alone.
+    let nextMarket: { marketCountry: string | null; marketLanguage: string | null } | undefined;
+    if (market === null) {
+      nextMarket = { marketCountry: null, marketLanguage: null };
+    } else if (market !== undefined) {
+      const found =
+        typeof market === "object" ? findMarket(market.country, market.language) : null;
+      if (!found) {
+        return Response.json(
+          { error: "Choose a country and language DataForSEO supports" },
+          { status: 400 }
+        );
+      }
+      nextMarket = { marketCountry: found.country.country, marketLanguage: found.language.code };
+    }
 
     const normalizedDomain = domain ? siteDomainFromProperty(domain) : null;
     if (domain && !normalizedDomain) {
@@ -151,12 +170,15 @@ export async function PUT(
         ...(gscProperty && { gscProperty }),
         // An empty string clears the connection; undefined leaves it alone.
         ...(nextBingSite !== undefined && { bingSite: nextBingSite }),
+        ...nextMarket,
       },
       select: {
         id: true,
         domain: true,
         gscProperty: true,
         bingSite: true,
+        marketCountry: true,
+        marketLanguage: true,
         updatedAt: true,
       },
     };

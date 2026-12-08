@@ -1,16 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Search,
-  Loader2,
-  Bookmark,
-  Check,
-  AlertTriangle,
-  Settings,
-} from "lucide-react";
+import { AlertIcon, BookmarkIcon, CheckIcon, LoaderCircleIcon, SearchIcon } from "@/components/icons";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { MarketLabel } from "@/components/research/market-label";
+import type { MarketSummary } from "@/lib/dataforseo/market";
 
 type KeywordResult = {
   keyword: string;
@@ -24,14 +19,19 @@ type KeywordResult = {
 export function KeywordResearchClient({
   siteId,
   hasDataForSEO,
+  market,
 }: {
   siteId: string;
   hasDataForSEO: boolean;
+  /** The site's market, before a search; a search answers with the one it used. */
+  market: MarketSummary;
 }) {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<KeywordResult[]>([]);
   const [source, setSource] = useState<string | null>(null);
+  const [resultMarket, setResultMarket] = useState<MarketSummary | null>(null);
+  const [searched, setSearched] = useState("");
   const [savedSet, setSavedSet] = useState<Set<string>>(new Set());
   const [savingSet, setSavingSet] = useState<Set<string>>(new Set());
 
@@ -42,6 +42,8 @@ export function KeywordResearchClient({
     setLoading(true);
     setResults([]);
     setSource(null);
+    setResultMarket(null);
+    setSearched(query.trim());
 
     try {
       const res = await fetch(
@@ -50,6 +52,7 @@ export function KeywordResearchClient({
       const data = await res.json();
       setResults(data.keywords ?? []);
       setSource(data.source ?? null);
+      setResultMarket(data.market ?? null);
     } catch {
       setResults([]);
     } finally {
@@ -85,7 +88,7 @@ export function KeywordResearchClient({
       {/* Autocomplete fallback banner */}
       {!hasDataForSEO && (
         <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning-bg p-4">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+          <AlertIcon className="mt-0.5 shrink-0 text-warning" />
           <div className="text-sm">
             <p className="font-medium text-text-strong">
               Limited data: Google Autocomplete only
@@ -104,10 +107,19 @@ export function KeywordResearchClient({
         </div>
       )}
 
+      {/* The market the numbers are for, and where to change it */}
+      <p className="flex flex-wrap items-center gap-2 text-small text-muted-foreground">
+        Keyword data for
+        <MarketLabel label={market.label} />
+        <Link href={`/sites/${siteId}/settings#market`} className="text-link">
+          Change market
+        </Link>
+      </p>
+
       {/* Search input */}
       <form onSubmit={handleSearch} className="flex gap-2">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
             value={query}
@@ -122,9 +134,9 @@ export function KeywordResearchClient({
           className={buttonVariants()}
         >
           {loading ? (
-            <Loader2 className="size-4 animate-spin" />
+            <LoaderCircleIcon className="animate-spin" />
           ) : (
-            <Search className="size-4" />
+            <SearchIcon />
           )}
           Research
         </button>
@@ -133,6 +145,12 @@ export function KeywordResearchClient({
       {/* Results */}
       {results.length > 0 && (
         <div className="panel overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+            <p className="text-small text-muted-foreground">
+              Ideas for <span className="font-medium text-text-strong">{searched}</span>
+            </p>
+            <MarketLabel label={(resultMarket ?? market).label} />
+          </div>
           {source === "autocomplete" && (
             <div className="border-b border-border bg-bg-soft px-4 py-2 text-xs text-muted-foreground">
               Showing Google Autocomplete suggestions: volume and difficulty data
@@ -172,7 +190,7 @@ export function KeywordResearchClient({
                   return (
                     <tr
                       key={result.keyword}
-                      className="border-b border-border transition-colors hover:bg-bg-soft"
+                      className="border-b border-border transition-colors hover:bg-surface-hover"
                     >
                       <td className="max-w-md px-4 py-3">
                         <span className="font-medium text-text-strong">
@@ -201,14 +219,14 @@ export function KeywordResearchClient({
                         >
                           {isSaved ? (
                             <>
-                              <Check className="size-3 text-success" />
+                              <CheckIcon className="text-success" />
                               Saved
                             </>
                           ) : isSaving ? (
-                            <Loader2 className="size-3 animate-spin" />
+                            <LoaderCircleIcon className="animate-spin" />
                           ) : (
                             <>
-                              <Bookmark className="size-3" />
+                              <BookmarkIcon />
                               Save
                             </>
                           )}
@@ -223,6 +241,7 @@ export function KeywordResearchClient({
           <div className="border-t border-border bg-bg-soft px-4 py-2 text-xs text-muted-foreground">
             {results.length} keyword{results.length !== 1 ? "s" : ""} found
             {source === "dataforseo" ? " via DataForSEO" : " via Google Autocomplete"}
+            {` for ${(resultMarket ?? market).label}`}
           </div>
         </div>
       )}
@@ -230,7 +249,7 @@ export function KeywordResearchClient({
       {/* Empty state after search */}
       {!loading && results.length === 0 && source !== null && (
         <div className="panel flex flex-col items-center py-12 text-center">
-          <Search className="size-10 text-text-faint" />
+          <SearchIcon size={32} className="text-text-faint" />
           <p className="mt-3 font-medium text-text-strong">No results found</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Try a different seed keyword

@@ -1,19 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Globe,
-  Search,
-  Loader2,
-  AlertTriangle,
-  ArrowRightLeft,
-} from "lucide-react";
+import { AlertIcon, ArrowLeftRightIcon, GlobeIcon, LoaderCircleIcon, SearchIcon } from "@/components/icons";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { Pill } from "@/components/ui/pill";
+import { MarketLabel } from "@/components/research/market-label";
+import type { MarketSummary } from "@/lib/dataforseo/market";
 
 type DomainData = {
   source: string;
   domain: string;
+  /** The market of the organic numbers; null when they did not come from DataForSEO. */
+  market?: MarketSummary | null;
   overview: {
     organicKeywords: number;
     organicTraffic: number;
@@ -38,10 +37,13 @@ export function DomainOverviewClient({
   siteId,
   domain,
   hasDataForSEO,
+  market,
 }: {
   siteId: string;
   domain: string;
   hasDataForSEO: boolean;
+  /** The site's market: both domains are measured in it. */
+  market: MarketSummary;
 }) {
   const [ownData, setOwnData] = useState<DomainData | null>(null);
   const [competitorDomain, setCompetitorDomain] = useState("");
@@ -97,7 +99,7 @@ export function DomainOverviewClient({
     <div className="space-y-6">
       {!hasDataForSEO && (
         <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning-bg p-4">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+          <AlertIcon className="mt-0.5 shrink-0 text-warning" />
           <div className="text-sm">
             <p className="font-medium text-text-strong">
               Limited data: GSC metrics only
@@ -116,6 +118,16 @@ export function DomainOverviewClient({
         </div>
       )}
 
+      {hasDataForSEO && (
+        <p className="flex flex-wrap items-center gap-2 text-small text-muted-foreground">
+          Organic numbers for
+          <MarketLabel label={market.label} />
+          <Link href={`/sites/${siteId}/settings#market`} className="text-link">
+            Change market
+          </Link>
+        </p>
+      )}
+
       {/* Load own domain / Compare competitor */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
         <button
@@ -125,9 +137,9 @@ export function DomainOverviewClient({
           className={buttonVariants()}
         >
           {loadingOwn ? (
-            <Loader2 className="size-4 animate-spin" />
+            <LoaderCircleIcon className="animate-spin" />
           ) : (
-            <Globe className="size-4" />
+            <GlobeIcon />
           )}
           Analyze {domain}
         </button>
@@ -135,7 +147,7 @@ export function DomainOverviewClient({
         {hasDataForSEO && (
           <form onSubmit={handleCompare} className="flex flex-1 gap-2">
             <div className="relative flex-1">
-              <ArrowRightLeft className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <ArrowLeftRightIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <input
                 type="text"
                 value={competitorDomain}
@@ -150,9 +162,9 @@ export function DomainOverviewClient({
               className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-medium text-text-strong transition hover:bg-muted disabled:opacity-50"
             >
               {loadingCompetitor ? (
-                <Loader2 className="size-4 animate-spin" />
+                <LoaderCircleIcon className="animate-spin" />
               ) : (
-                <Search className="size-4" />
+                <SearchIcon />
               )}
               Compare
             </button>
@@ -190,9 +202,10 @@ function DomainCard({ data, label }: { data: DomainData; label: string }) {
             {data.domain}
           </h3>
         </div>
-        <span className="mono-label rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
-          {sourceLabel(data.source)}
-        </span>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {data.market && <MarketLabel label={data.market.label} />}
+          <Pill tone="muted">{sourceLabel(data.source)}</Pill>
+        </div>
       </div>
 
       {data.overview ? (
@@ -226,7 +239,7 @@ function DomainCard({ data, label }: { data: DomainData; label: string }) {
         </div>
       ) : (
         <div className="flex flex-col items-center py-8 text-center">
-          <Globe className="size-8 text-text-faint" />
+          <GlobeIcon size={32} className="text-text-faint" />
           <p className="mt-2 text-sm text-muted-foreground">
             No data available for this domain
           </p>

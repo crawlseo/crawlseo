@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { NOINDEX_PAGE } from "./page-stats";
 
 /*
  * A crawl whose fetched pages are all, or nearly all, noindex. Such a crawl
@@ -37,7 +38,7 @@ export async function getNoindexWarning(
 ): Promise<NoindexWarning | null> {
   const [fetched, noindex] = await Promise.all([
     db.auditPage.count({ where: { crawlId, ...FETCHED } }),
-    db.auditPage.count({ where: { crawlId, indexable: false, ...FETCHED } }),
+    db.auditPage.count({ where: { crawlId, ...NOINDEX_PAGE } }),
   ]);
   return noindexWarning(noindex, fetched);
 }

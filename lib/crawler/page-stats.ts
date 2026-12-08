@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import type { LlmsTxtReport } from "./llms-txt";
 import type { RobotsReport } from "./robots";
 
 type Db = Pick<PrismaClient, "auditPage" | "crawlIssue" | "$queryRaw">;
@@ -10,16 +11,24 @@ export interface CrawlPageStats {
   avgContentScore: number | null;
   /** Pages no other crawled page links to (the home page excluded). */
   orphans: number;
-  /** Pages crawled but kept out of the score and the issues because they are noindex (#105). */
+  /** Fetched (2xx) pages kept out of the score and the issues because they are noindex (#105). */
   noindex: number;
 }
 
 /**
- * The pages a crawl keeps out of its audit: noindex pages that are not
- * broken (a broken page is reported whatever it says). Mirrors isAudited in
- * engine.ts.
+ * The pages a crawl keeps out of its audit: pages that are not indexable and
+ * not broken (a broken page is reported whatever it says). Mirrors isAudited
+ * in engine.ts.
  */
-export const NOINDEX_PAGE = { indexable: false, statusCode: { lt: 400 } } satisfies Prisma.AuditPageWhereInput;
+export const NOT_AUDITED_PAGE = { indexable: false, statusCode: { lt: 400 } } satisfies Prisma.AuditPageWhereInput;
+
+/**
+ * The noindex pages every screen counts: fetched (2xx) pages that say noindex.
+ * A redirect is not one, whatever its headers say: search engines follow it.
+ * The crawl filter, the Internal links card, /api/v1 and the site-wide warning
+ * (noindex-warning.ts) all count these, so their numbers agree.
+ */
+export const NOINDEX_PAGE = { indexable: false, statusCode: { gte: 200, lt: 300 } } satisfies Prisma.AuditPageWhereInput;
 
 /**
  * Page counts of one crawl, counted in the database over every stored page,
@@ -29,7 +38,7 @@ export async function getCrawlPageStats(db: Db, crawlId: string): Promise<CrawlP
   const [pages, avgAgg, orphans, noindex] = await Promise.all([
     db.auditPage.count({ where: { crawlId } }),
     db.auditPage.aggregate({
-      where: { crawlId, NOT: NOINDEX_PAGE },
+      where: { crawlId, NOT: NOT_AUDITED_PAGE },
       _avg: { contentScore: true },
     }),
     countOrphans(db, crawlId),
@@ -77,6 +86,22 @@ export async function getCrawlRobotsReport(
     WHERE "crawlId" = ${crawlId} AND "details"->>'kind' = 'crawl_summary'
     LIMIT 1`;
   return rows[0]?.robots ?? null;
+}
+
+/**
+ * What the llms.txt check found, from the crawl summary row. Null for crawls
+ * from before the check, and when the seed host did not resolve.
+ */
+export async function getCrawlLlmsTxtReport(
+  db: Pick<PrismaClient, "$queryRaw">,
+  crawlId: string
+): Promise<LlmsTxtReport | null> {
+  const rows = await db.$queryRaw<{ llms: LlmsTxtReport | null }[]>`
+    SELECT "details"->'llmsTxt' AS "llms"
+    FROM "CrawlIssue"
+    WHERE "crawlId" = ${crawlId} AND "details"->>'kind' = 'crawl_summary'
+    LIMIT 1`;
+  return rows[0]?.llms ?? null;
 }
 
 /** Columns the Crawled pages table shows. */

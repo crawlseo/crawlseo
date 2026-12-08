@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { exportKeywordsCsv, exportPagesCsv } from "@/lib/seo-opportunities";
+import { PERIOD_COOKIE, parsePeriod } from "@/lib/period";
 
 export async function GET(
   req: Request,
@@ -22,12 +23,15 @@ export async function GET(
     }
 
     const type = new URL(req.url).searchParams.get("type") || "keywords";
+    // The period picked in the page header (lib/period.ts), so the file matches the table.
+    const cookie = req.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${PERIOD_COOKIE}=([^;]*)`))?.[1];
+    const days = parsePeriod(cookie);
     const csv =
       type === "pages"
-        ? await exportPagesCsv(siteId)
-        : await exportKeywordsCsv(siteId);
+        ? await exportPagesCsv(siteId, days)
+        : await exportKeywordsCsv(siteId, days);
 
-    const filename = `${site.domain}-${type}-28d.csv`;
+    const filename = `${site.domain}-${type}-${days}d.csv`;
     return new Response(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",

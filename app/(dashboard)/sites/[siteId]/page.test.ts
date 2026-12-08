@@ -1,6 +1,9 @@
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// The period comes from a cookie of the request; outside one, the default.
+vi.mock("@/lib/period-server", () => ({ getPeriod: async () => 28 }));
+
 // Search Console anonymises the query dimension on low-traffic properties, so
 // a sync can legitimately store pages and zero keywords. The overview used to
 // gate on keywords alone and told such sites to "run a sync" forever.

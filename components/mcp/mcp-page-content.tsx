@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Copy, KeyRound, ShieldCheck, Terminal } from "lucide-react";
+import { CheckIcon, CopyIcon, KeyIcon, ShieldCheckIcon, TerminalIcon } from "@/components/icons";
 
 const TOOLS = [
   {
@@ -53,12 +53,12 @@ function CopyButton({ text }: { text: string }) {
     >
       {copied ? (
         <>
-          <Check className="size-3 text-success" />
+          <CheckIcon className="text-success" />
           Copied
         </>
       ) : (
         <>
-          <Copy className="size-3" />
+          <CopyIcon />
           Copy
         </>
       )}
@@ -98,7 +98,7 @@ export function McpPageContent({
     <div className="space-y-6">
       <div className="panel p-5">
         <h3 className="flex items-center gap-2 text-[15px] leading-5 font-semibold text-text-strong">
-          <KeyRound className="size-4" aria-hidden />
+          <KeyIcon aria-hidden />
           1. Turn on MCP and create a key
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -114,7 +114,7 @@ export function McpPageContent({
       <div className="panel space-y-4 p-5">
         <div>
           <h3 className="flex items-center gap-2 text-[15px] leading-5 font-semibold text-text-strong">
-            <Terminal className="size-4" aria-hidden />
+            <TerminalIcon aria-hidden />
             2. Connect Claude Code
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">Run one of these with your key in place of &lt;key&gt;.</p>
@@ -125,7 +125,7 @@ export function McpPageContent({
 
       <div className="panel p-5">
         <h3 className="flex items-center gap-2 text-[15px] leading-5 font-semibold text-text-strong">
-          <ShieldCheck className="size-4" aria-hidden />
+          <ShieldCheckIcon aria-hidden />
           Read-only tools
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">

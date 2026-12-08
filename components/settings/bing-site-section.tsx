@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Loader2, RefreshCw, Save, XCircle } from "lucide-react";
+import { CircleCheckIcon, LoaderCircleIcon, RefreshIcon, SaveIcon, XCircleIcon } from "@/components/icons";
 import {
   Select,
   SelectContent,
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { pendingNote, waitForJob } from "@/lib/jobs/client";
+import { Pill } from "@/components/ui/pill";
 
 interface BingSite {
   url: string;
@@ -145,15 +146,15 @@ export function BingSiteSection({
           </p>
         </div>
         {bingSite ? (
-          <span className="flex shrink-0 items-center gap-1.5 mono-label rounded-md border border-success/30 bg-success-bg px-2 py-0.5 text-[11px] text-success">
-            <CheckCircle2 className="size-3.5" />
+          <Pill tone="success" className="shrink-0">
+            <CircleCheckIcon aria-hidden />
             Connected
-          </span>
+          </Pill>
         ) : (
-          <span className="flex shrink-0 items-center gap-1.5 mono-label rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
-            <XCircle className="size-3.5" />
+          <Pill tone="muted" className="shrink-0">
+            <XCircleIcon aria-hidden />
             Not connected
-          </span>
+          </Pill>
         )}
       </div>
 
@@ -182,19 +183,19 @@ export function BingSiteSection({
 
           <Button type="button" size="sm" onClick={handleSave} disabled={saving || syncing}>
             {saving ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              <LoaderCircleIcon className="animate-spin" aria-hidden />
             ) : (
-              <Save className="size-3.5" aria-hidden />
+              <SaveIcon aria-hidden />
             )}
             Save
           </Button>
 
           {bingSite && (
-            <Button type="button" size="sm" variant="outline" onClick={handleSync} disabled={syncing || saving}>
+            <Button type="button" size="sm" variant="secondary" onClick={handleSync} disabled={syncing || saving}>
               {syncing ? (
-                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                <LoaderCircleIcon className="animate-spin" aria-hidden />
               ) : (
-                <RefreshCw className="size-3.5" aria-hidden />
+                <RefreshIcon aria-hidden />
               )}
               Sync Bing
             </Button>

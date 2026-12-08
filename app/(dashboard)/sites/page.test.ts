@@ -1,6 +1,9 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+// The period comes from a cookie of the request; outside one, the default.
+vi.mock("@/lib/period-server", () => ({ getPeriod: async () => 28 }));
+
 // Search Console anonymises the query dimension on low-traffic properties, so
 // a sync can legitimately store pages and zero keywords. The All sites home
 // (once the portfolio dashboard) used to treat "no keywords" as "no sync yet": the onboarding
@@ -74,8 +77,8 @@ describe("All sites home", () => {
     expect(html).toContain("1.2K keyword rows");
     expect(html).toContain("3 crawls");
     expect(html).toContain("[add-site:Add site]");
-    // ADD SITE is the only primary button: Sync GSC on a card is small and outlined.
-    expect(html).toContain("[sync:outline:sm]");
+    // Add site is the only primary button: Sync GSC on a card is small and secondary.
+    expect(html).toContain("[sync:secondary:sm]");
     expect(html).not.toContain("[sync:default");
   });
 

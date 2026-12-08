@@ -69,14 +69,14 @@ const TONE: Record<SyncOutcome["tone"], string> = {
 export function SyncButton({
   siteId,
   className,
-  variant = "default",
-  size = "default",
+  variant = "primary",
+  size = "md",
   messageSide = "start",
 }: {
   siteId: string;
   className?: string;
-  variant?: "default" | "outline";
-  size?: "default" | "sm";
+  variant?: "primary" | "secondary";
+  size?: "md" | "sm";
   messageSide?: "start" | "end";
 }) {
   const router = useRouter();

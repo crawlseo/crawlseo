@@ -42,9 +42,14 @@ describe("light only", () => {
     expect(layout).toMatch(/colorScheme:\s*"light"/);
   });
 
-  it("paints the body with the light background token", () => {
+  it("paints the body with the light, tinted app background token", () => {
     expect(css).toMatch(/body\s*\{[^}]*bg-background/);
-    expect(token("--background").toLowerCase()).toBe("#ffffff");
+    expect(token("--background").toLowerCase()).toBe(token("--surface-app").toLowerCase());
+    // Light: every channel of the app background is above 240.
+    const hex = token("--surface-app").replace("#", "");
+    for (const i of [0, 2, 4]) expect(parseInt(hex.slice(i, i + 2), 16)).toBeGreaterThan(240);
+    // Panels stay white, so they read as a layer above the background.
+    expect(token("--surface-panel").toLowerCase()).toBe("#ffffff");
   });
 });
 

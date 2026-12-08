@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import Link from "next/link";
 import { Menu } from "@base-ui/react/menu";
-import { ChevronsUpDown, Loader2, LogOut, Settings } from "lucide-react";
+import { ChevronsUpDownIcon, LoaderCircleIcon, LogOutIcon, SettingsIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/account/avatar";
 import { signOutAction } from "@/app/(dashboard)/settings/actions";
@@ -42,7 +42,7 @@ export function UserMenu({
           aria-label={collapsed ? `${label}: account menu` : undefined}
           title={collapsed ? label : undefined}
           className={cn(
-            "flex items-center rounded-md text-left transition-colors outline-none hover:bg-bg-section focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-popup-open:bg-bg-section",
+            "flex items-center rounded-md text-left transition-colors outline-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-popup-open:bg-bg-section",
             collapsed ? "size-10 justify-center" : "h-11 w-full gap-2.5 px-2"
           )}
         >
@@ -52,7 +52,7 @@ export function UserMenu({
               <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-text-strong" title={label}>
                 {label}
               </span>
-              <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <ChevronsUpDownIcon className="shrink-0 text-muted-foreground" aria-hidden />
             </>
           )}
         </Menu.Trigger>
@@ -65,7 +65,7 @@ export function UserMenu({
                 </p>
               )}
               <Menu.LinkItem render={<Link href="/settings" />} closeOnClick className={ITEM_CLASS}>
-                <Settings className="size-4 text-muted-foreground" aria-hidden />
+                <SettingsIcon className="text-muted-foreground" aria-hidden />
                 Settings
               </Menu.LinkItem>
               <Menu.Item
@@ -75,9 +75,9 @@ export function UserMenu({
                 onClick={() => startSignOut(() => signOutAction())}
               >
                 {signingOut ? (
-                  <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />
+                  <LoaderCircleIcon className="animate-spin text-muted-foreground" aria-hidden />
                 ) : (
-                  <LogOut className="size-4 text-muted-foreground" aria-hidden />
+                  <LogOutIcon className="text-muted-foreground" aria-hidden />
                 )}
                 Sign out
               </Menu.Item>

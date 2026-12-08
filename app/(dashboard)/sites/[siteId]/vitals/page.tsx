@@ -31,6 +31,7 @@ export default async function VitalsPage({ params }: Props) {
       <PageHeader
         title="Core Web Vitals"
         description="PageSpeed Insights lab data for your top pages. Set GOOGLE_PAGESPEED_KEY for a higher quota."
+        slot={{ kind: "as-of", date: reports[0]?.date ?? null }}
         actions={<VitalsButton siteId={siteId} />}
       />
 

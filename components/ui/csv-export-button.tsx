@@ -1,6 +1,6 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { DownloadIcon } from "@/components/icons";
 import { buttonVariants } from "@/components/ui/button";
 
 interface CsvExportButtonProps {
@@ -14,9 +14,9 @@ export function CsvExportButton({ siteId, type, label }: CsvExportButtonProps) {
     <a
       href={`/api/sites/${siteId}/export?type=${type}`}
       download
-      className={buttonVariants({ variant: "outline", size: "sm" })}
+      className={buttonVariants({ variant: "secondary", size: "sm" })}
     >
-      <Download className="size-3.5" aria-hidden />
+      <DownloadIcon aria-hidden />
       {label ?? `Export ${type} CSV`}
     </a>
   );

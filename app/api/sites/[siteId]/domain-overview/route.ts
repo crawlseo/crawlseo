@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { domainOverview, backlinksOverview } from "@/lib/dataforseo/client";
+import { marketSummary, resolveMarket } from "@/lib/dataforseo/market";
 import { getSitePeriodMetrics } from "@/lib/seo-metrics";
 import { comparableDomain, isPublicDomainName } from "@/lib/site-domain";
 
@@ -17,7 +18,7 @@ export async function GET(
     const { siteId } = await params;
     const site = await db.site.findUnique({
       where: { id: siteId },
-      select: { userId: true, domain: true },
+      select: { userId: true, domain: true, marketCountry: true, marketLanguage: true },
     });
     if (!site || site.userId !== session.user.id) {
       return Response.json({ error: "Not found" }, { status: 404 });
@@ -46,9 +47,12 @@ export async function GET(
     }
     const targetDomain = isOwnSite ? site.domain : requested;
 
+    // A competitor is measured in the site's market too, so the two compare.
+    const market = resolveMarket(site);
+
     // Try DataForSEO
     const [domainData, backlinksData] = await Promise.all([
-      domainOverview(session.user.id, targetDomain),
+      domainOverview(session.user.id, targetDomain, market),
       backlinksOverview(session.user.id, targetDomain),
     ]);
 
@@ -57,6 +61,8 @@ export async function GET(
       return Response.json({
         source: domainData !== null || backlinksData !== null ? "dataforseo" : "none",
         domain: targetDomain,
+        // Only the organic numbers depend on the market; backlinks have none.
+        market: domainData !== null ? marketSummary(market) : null,
         overview: domainData,
         backlinks: backlinksData,
       });

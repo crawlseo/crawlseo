@@ -69,6 +69,21 @@ export const REMEDIATION: Record<string, { title: string; howToFix: string }> = 
     howToFix:
       "Allow the sitemap URL in robots.txt: remove or narrow the Disallow rule that matches it, or the redirect target it leads to. If robots.txt itself cannot be read (429, 5xx, timeout), fix that first. Then resubmit the sitemap in Google Search Console.",
   },
+  LLMS_TXT_INVALID: {
+    title: "llms.txt is not a file",
+    howToFix:
+      "Serve /llms.txt as a plain Markdown file with status 200, or return 404 if you do not want one. It matters mainly for docs and API sites and is not a ranking factor. Shopify, Wix, HubSpot and WordPress SEO plugins may already generate one.",
+  },
+  LLMS_TXT_INCOMPLETE: {
+    title: "llms.txt is incomplete",
+    howToFix:
+      "Start the file with an H1 (# Site name), then list your key pages as Markdown links under H2 sections. It matters mainly for docs and API sites and is not a ranking factor. Shopify, Wix, HubSpot and WordPress SEO plugins may already generate one.",
+  },
+  LLMS_FULL_DUPLICATE: {
+    title: "llms-full.txt repeats llms.txt",
+    howToFix:
+      "llms-full.txt is meant to hold the full text of your docs, and llms.txt only the index. Put the full content in llms-full.txt, or remove it. Neither file is a ranking factor.",
+  },
   MISSING_SCHEMA: {
     title: "No Structured Data",
     howToFix:

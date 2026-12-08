@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2 } from "lucide-react";
+import { PlusIcon, TrashIcon } from "@/components/icons";
 
 export function SaveKeywordForm({ siteId }: { siteId: string }) {
   const router = useRouter();
@@ -37,7 +37,7 @@ export function SaveKeywordForm({ siteId }: { siteId: string }) {
   if (!open) {
     return (
       <Button size="sm" onClick={() => setOpen(true)}>
-        <Plus className="size-3.5" />
+        <PlusIcon />
         Save keyword
       </Button>
     );
@@ -104,7 +104,7 @@ export function DeleteKeywordButton({ siteId, query }: { siteId: string; query: 
       className="rounded-md p-1.5 text-muted-foreground transition hover:bg-danger-bg hover:text-danger disabled:opacity-50"
       title="Remove saved keyword"
     >
-      <Trash2 className="size-3.5" />
+      <TrashIcon />
     </button>
   );
 }

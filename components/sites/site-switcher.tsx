@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu } from "@base-ui/react/menu";
 import { Dialog } from "@base-ui/react/dialog";
-import { Check, ChevronsUpDown, LayoutGrid, Plus } from "lucide-react";
+import { CheckIcon, ChevronsUpDownIcon, GridIcon, PlusIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { workspaceItems } from "@/lib/site-routes";
 import { AddSiteModal } from "@/components/sites/add-site-modal";
@@ -60,15 +60,15 @@ export function SiteSwitcher({
                 {label.charAt(0)}
               </span>
             ) : (
-              <LayoutGrid className="size-4" aria-hidden />
+              <GridIcon aria-hidden />
             )
           ) : (
             <>
               <span className="flex min-w-0 items-center gap-2">
-                {!onSite && <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+                {!onSite && <GridIcon className="shrink-0 text-muted-foreground" aria-hidden />}
                 <span className="truncate">{label}</span>
               </span>
-              <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <ChevronsUpDownIcon className="shrink-0 text-muted-foreground" aria-hidden />
             </>
           )}
         </Menu.Trigger>
@@ -86,7 +86,7 @@ export function SiteSwitcher({
                     <div key="add">
                       <Menu.Separator className="mx-1 my-1 h-px bg-border" />
                       <Menu.Item className={ITEM_CLASS} onClick={() => addSite.open(null)}>
-                        <Plus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                        <PlusIcon className="shrink-0 text-muted-foreground" aria-hidden />
                         {item.label}
                       </Menu.Item>
                     </div>
@@ -101,14 +101,14 @@ export function SiteSwitcher({
                     className={ITEM_CLASS}
                   >
                     {item.kind === "all" ? (
-                      <LayoutGrid className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                      <GridIcon className="shrink-0 text-muted-foreground" aria-hidden />
                     ) : (
                       <span aria-hidden className="flex size-4 shrink-0 items-center justify-center text-[11px] text-muted-foreground uppercase">
                         {item.label.charAt(0)}
                       </span>
                     )}
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                    {item.current && <Check className="size-3.5 shrink-0 text-text-strong" aria-hidden />}
+                    {item.current && <CheckIcon className="shrink-0 text-text-strong" aria-hidden />}
                   </Menu.LinkItem>
                 );
               })}
