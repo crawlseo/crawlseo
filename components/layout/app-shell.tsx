@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -55,6 +55,28 @@ export function AppShell({ email, name, image, version, update, children, sites,
   const [openOnPath, setOpenOnPath] = useState<string | null>(null);
   const mobileOpen = openOnPath === pathname;
   const setMobileOpen = (open: boolean) => setOpenOnPath(open ? pathname : null);
+  const openMenuRef = useRef<HTMLButtonElement>(null);
+  const closeMenuRef = useRef<HTMLButtonElement>(null);
+
+  // Closing with Close, Esc or the overlay returns focus to Open menu.
+  function closeMenu() {
+    setOpenOnPath(null);
+    openMenuRef.current?.focus();
+  }
+
+  // While the drawer is open: focus starts on Close, and Esc closes it.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    closeMenuRef.current?.focus();
+    function onKeyDown(e: KeyboardEvent) {
+      // A menu open inside the drawer (site switcher, user menu) handles its own Esc first.
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      setOpenOnPath(null);
+      openMenuRef.current?.focus();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   // Collapsed sidebar, remembered in localStorage (expanded on the server and when storage is blocked).
   const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
@@ -127,8 +149,17 @@ export function AppShell({ email, name, image, version, update, children, sites,
 
   return (
     <div className="flex min-h-screen bg-background">
+      {/* First Tab stop on every page: jumps past the sidebar to the page content. */}
+      <a
+        href="#main"
+        className="sr-only rounded-md border border-line-strong bg-surface-panel px-3 py-2 text-body font-medium text-text-strong no-underline shadow-[var(--shadow-3)] focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60]"
+      >
+        Skip to content
+      </a>
+
       {/* Desktop sidebar */}
       <aside
+        aria-label="Sidebar"
         className={cn(
           "sticky top-0 z-20 hidden h-screen shrink-0 overflow-y-auto border-r border-sidebar-border bg-sidebar transition-[width] duration-200 md:block",
           collapsed ? "w-16" : "w-[232px]"
@@ -141,12 +172,14 @@ export function AppShell({ email, name, image, version, update, children, sites,
       {mobileOpen && (
         <div
           className="fixed inset-0 z-40 bg-text-strong/40 md:hidden"
-          onClick={() => setMobileOpen(false)}
+          onClick={closeMenu}
         />
       )}
 
       {/* Mobile drawer */}
       <aside
+        id="mobile-menu"
+        aria-label="Menu"
         className={cn(
           "fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar transition-transform duration-200 md:hidden",
           mobileOpen ? "translate-x-0" : "-translate-x-full"
@@ -155,8 +188,9 @@ export function AppShell({ email, name, image, version, update, children, sites,
       >
         <div className="flex items-center justify-end px-3 pt-3">
           <button
+            ref={closeMenuRef}
             type="button"
-            onClick={() => setMobileOpen(false)}
+            onClick={closeMenu}
             aria-label="Close menu"
             className="flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-hover hover:text-text-strong"
           >
@@ -178,9 +212,12 @@ export function AppShell({ email, name, image, version, update, children, sites,
             <Logo decorative className="h-[22px]" />
           </Link>
           <button
+            ref={openMenuRef}
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Open menu"
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-menu"
             className="flex size-11 items-center justify-center rounded-md text-text-strong hover:bg-surface-hover"
           >
             <MenuIcon aria-hidden />
@@ -188,7 +225,7 @@ export function AppShell({ email, name, image, version, update, children, sites,
         </header>
 
         {/* One page layout: a centred column of --container-page on the tinted app background. */}
-        <main className="w-full flex-1 px-5 py-6 md:px-10 md:py-8">
+        <main id="main" tabIndex={-1} className="w-full flex-1 px-5 py-6 outline-none md:px-10 md:py-8">
           <div className="mx-auto w-full max-w-page">{children}</div>
         </main>
       </div>

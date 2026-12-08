@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getTopKeywords } from "@/lib/seo-metrics";
 import { PositionBadge, CtrCell, NumCell } from "@/components/ui/data-table";
 import { tableClasses } from "@/components/ui/table";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { cn } from "@/lib/utils";
 
 interface TopKeywordsProps {
@@ -29,7 +30,7 @@ export async function TopKeywords({ siteId, days = 28, limit = 10 }: TopKeywords
           No keyword data yet. Run a GSC sync.
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollRegion label="Top keywords table">
           <table className={cn(tableClasses.table, "min-w-[520px]")}>
             <thead>
               <tr className={tableClasses.head}>
@@ -60,7 +61,7 @@ export async function TopKeywords({ siteId, days = 28, limit = 10 }: TopKeywords
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </section>
   );

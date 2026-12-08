@@ -192,6 +192,7 @@ export function PagesTable({
         </div>
       ) : (
         <MetricTable
+          label="Pages table"
           sort={sort}
           onSort={toggle}
           headers={headers}

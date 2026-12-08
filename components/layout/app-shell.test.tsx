@@ -127,3 +127,20 @@ describe("sidebar home and workspace switcher", () => {
     expect(routes.filter((r) => !(SITE_SUB_PAGES as readonly string[]).includes(r))).toEqual([]);
   });
 });
+
+// Keyboard: a skip link first, and the page content as its target.
+describe("skip link", () => {
+  it("is the first link and points at main#main, which can take focus", () => {
+    nav.pathname = "/sites";
+    const html = render({ name: "Mike" });
+    expect(html.match(/<a [^>]*>/)?.[0]).toContain('href="#main"');
+    expect(html).toContain(">Skip to content</a>");
+    expect(html).toMatch(/<main id="main" tabindex="-1"/);
+  });
+
+  it("names the drawer and says on Open menu whether it is open", () => {
+    const html = render({ name: "Mike" });
+    expect(html).toContain('id="mobile-menu"');
+    expect(html).toMatch(/aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu"/);
+  });
+});

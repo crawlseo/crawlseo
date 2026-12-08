@@ -73,6 +73,7 @@ export function SavedKeywordsTable({
         </div>
       ) : (
         <MetricTable
+          label="Saved keywords table"
           sort={sort}
           onSort={toggle}
           headers={HEADERS}
