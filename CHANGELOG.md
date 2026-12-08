@@ -3,6 +3,54 @@
 Notable changes per release. Releases before 0.3.3 are described on the
 [releases page](https://github.com/crawlseo/crawlseo/releases).
 
+## 0.4.0 (2026-12-08)
+
+v0.4.0: new design system, IconMCP icons, consistent page header, llms.txt
+check (#116), noindex count fix.
+
+### Changed
+
+- **New design system.** One token set in `app/globals.css`: a tinted app
+  background with white panels, a type scale, named spacing steps and a
+  centred 1200 px page column. `components/ui` has one component per job:
+  buttons in four variants (primary, secondary, ghost, danger) and three
+  sizes, in Inter and sentence case, plus card, stat tile, table, pill, empty
+  state, banner, switch and segmented control. How to use them:
+  [docs/design/system.md](docs/design/system.md).
+- **IconMCP icons.** Icons come from [IconMCP](https://iconmcp.com) (MIT),
+  vendored in `components/icons` and drawn through one wrapper at 16 px.
+  `lucide-react` is removed. The sidebar shows one icon per item.
+- **Consistent page header.** Every dashboard page has the same header: the
+  title, one line of description and one slot on the right. Pages whose
+  numbers depend on a date range (All sites, Overview, Keywords, Saved
+  keywords, Pages, Opportunities) show a period picker (7 days, 28 days,
+  3 months); the choice is kept in a cookie, so it stays when you move
+  between them, and the CSV exports follow it. The other pages say "Data as
+  of" the date of their newest data.
+- `app/design-system.test.ts` and `app/page-header.test.tsx` fail on uppercase
+  mono buttons, colours outside the theme, lucide imports, icons at other
+  sizes and a dashboard page without the shared header.
+
+### Added
+
+- **llms.txt check** (#116). Each crawl checks `/llms.txt` and reports its
+  state (found, missing, not reachable, not text) as an info item on the
+  crawl page. It is never scored.
+- **Inspect one URL through `/api/v1` and the MCP** (#112).
+  `GET /api/v1/sites/{siteId}/url-inspection?url=` and the MCP tool
+  `inspect_url` run a live Search Console URL Inspection for one URL of the
+  site. Nothing is stored and no re-crawl is requested. Thanks to
+  @rafaferreira.
+
+### Fixed
+
+- **noindex counts agree.** The crawled pages filter and the Internal links
+  card counted a redirect that carried noindex, so the filter could say
+  "noindex (20)" next to the warning's "19 of 20 pages are noindex". All of
+  them now count the same pages: fetched (2xx) pages that say noindex.
+- Period comparisons use the same number of days with data in both periods
+  (#114). Thanks to @rafaferreira.
+
 ## 0.3.6 (2026-11-02)
 
 ### Added
