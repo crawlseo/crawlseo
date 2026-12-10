@@ -8,6 +8,7 @@ import {
   CRAWL_JOB,
   getJobHandler,
   GSC_SYNC_JOB,
+  GSC_AI_SYNC_JOB,
   INDEX_STATUS_JOB,
   jobTypes,
   registerJobHandler,
@@ -16,11 +17,12 @@ import {
 import { isPermanentJobError, JobError } from "./types";
 
 describe("job handler registry", () => {
-  it("registers the eight built-in types with their class and attempts", () => {
+  it("registers the nine built-in types with their class and attempts", () => {
     expect(BUILT_IN_JOB_HANDLERS.map((h) => [h.type, h.class, h.maxAttempts])).toEqual([
       [CRAWL_JOB, "LONG", 2],
       [VITALS_JOB, "LONG", 2],
       [GSC_SYNC_JOB, "SHORT", 3],
+      [GSC_AI_SYNC_JOB, "SHORT", 3],
       [BING_SYNC_JOB, "SHORT", 3],
       [INDEX_STATUS_JOB, "LONG", 2],
       [ALERTS_EVALUATE_JOB, "SHORT", 3],
@@ -72,7 +74,8 @@ describe("job handler registry", () => {
   });
 
   it("syncs and crawls queue an alert evaluation once they succeed", () => {
-    expect(getJobHandler(GSC_SYNC_JOB)!.followUps).toBeDefined();
+    expect(getJobHandler(GSC_SYNC_JOB)!.followUps!({} as never)).toEqual([ALERTS_EVALUATE_JOB, GSC_AI_SYNC_JOB]);
+    expect(getJobHandler(GSC_AI_SYNC_JOB)!.followUps).toBeUndefined();
     expect(getJobHandler(BING_SYNC_JOB)!.followUps).toBeDefined();
     expect(getJobHandler(CRAWL_JOB)!.followUps!({} as never)).toEqual([ALERTS_EVALUATE_JOB]);
     expect(getJobHandler(ALERT_WEBHOOK_JOB)!.followUps).toBeUndefined();

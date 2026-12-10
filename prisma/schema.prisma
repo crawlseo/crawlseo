@@ -128,6 +128,10 @@ model Site {
   // both is the default, United States / English.
   marketCountry  String? // ISO 3166-1 alpha-2, e.g. "SE"
   marketLanguage String? // DataForSEO language_code, e.g. "sv"
+  // The GSC property whose generative AI history was backfilled (from
+  // 2026-05-18). A different value from gscProperty means the next AI sync
+  // clears the site's AI rows and backfills again (lib/workers/gsc-ai-sync.ts).
+  aiSearchBackfilledFor String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -145,6 +149,8 @@ model Site {
   indexChanges  IndexStatusChange[]
   sitemap       SiteSitemap?
   jobs          Job[]
+  aiSearchPages AiSearchPage[]
+  aiSearchDaily AiSearchDaily[]
 
   @@unique([userId, domain])
 }
@@ -186,6 +192,44 @@ model Page {
   @@unique([siteId, url, date])
   @@index([siteId, date])
   @@index([siteId, url, date])
+}
+
+// ============ GSC GENERATIVE AI DATA ============
+
+/// Google's generative AI performance per page and day: searchanalytics.query
+/// with scope "generativeAi". searchType "web" is AI Overviews and AI Mode in
+/// Search, "discover" is generative AI features in Discover. Google returns
+/// clicks and impressions only, with no queries and no position. Kept apart
+/// from Page so no existing query changes meaning.
+model AiSearchPage {
+  id          String   @id @default(cuid())
+  siteId      String
+  searchType  String   // "web" or "discover"
+  url         String
+  date        DateTime // UTC midnight of the GSC day (gscDate)
+  clicks      Int      @default(0)
+  impressions Int      @default(0)
+
+  site        Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, searchType, url, date])
+  @@index([siteId, searchType, date])
+}
+
+/// The same data as AiSearchPage summed by Google per day for the whole
+/// property (no page dimension), so site totals match the Search Console
+/// report instead of counting an answer that shows two pages twice.
+model AiSearchDaily {
+  id          String   @id @default(cuid())
+  siteId      String
+  searchType  String   // "web" or "discover"
+  date        DateTime
+  clicks      Int      @default(0)
+  impressions Int      @default(0)
+
+  site        Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, searchType, date])
 }
 
 // ============ BING WEBMASTER DATA ============

@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { getTopPages } from "@/lib/seo-metrics";
+import { getAiPageMetrics } from "@/lib/ai-search-metrics";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SyncButton } from "@/components/sites/sync-button";
@@ -32,13 +33,14 @@ export default async function PagesPage({ params }: PagesPageProps) {
   }
 
   const days = await getPeriod();
-  const [pages, statuses, wereIndexed] = await Promise.all([
+  const [pages, statuses, wereIndexed, aiByUrl] = await Promise.all([
     getTopPages(siteId, days, 100),
     db.indexStatus.findMany({
       where: { siteId },
       select: { url: true, verdict: true, coverageState: true, lastCrawlTime: true, inspectedAt: true, stateSince: true },
     }),
     db.indexStatusChange.findMany({ where: { siteId, fromVerdict: "PASS" }, select: { url: true }, distinct: ["url"] }),
+    getAiPageMetrics(siteId, days),
   ]);
 
   // PASS is indexed, any other verdict is not, no verdict is unknown. A page
@@ -58,12 +60,19 @@ export default async function PagesPage({ params }: PagesPageProps) {
     };
   };
 
+  // Google sends no row for a page without AI impressions: that is 0, not unknown.
+  const aiFields = (url: string): Pick<PageRowData, "aiClicks" | "aiImpressions"> => {
+    const ai = aiByUrl.get(url);
+    return { aiClicks: ai?.clicks ?? 0, aiImpressions: ai?.impressions ?? 0 };
+  };
+
   const rows: PageRowData[] = pages.map((p) => ({
     url: p.url,
     position: p.position,
     clicks: p.clicks,
     impressions: p.impressions,
     ctr: p.ctr,
+    ...aiFields(p.url),
     ...indexFields(p.url),
   }));
   // A page out of the index gets no clicks, so it would not be listed: add it,
@@ -71,7 +80,14 @@ export default async function PagesPage({ params }: PagesPageProps) {
   const listed = new Set(pages.map((p) => p.url));
   for (const s of statuses) {
     if (listed.has(s.url) || s.verdict === null || s.verdict === "PASS") continue;
-    rows.push({ url: s.url, position: null, clicks: null, impressions: null, ctr: null, ...indexFields(s.url) });
+    rows.push({ url: s.url, position: null, clicks: null, impressions: null, ctr: null, ...aiFields(s.url), ...indexFields(s.url) });
+    listed.add(s.url);
+  }
+  // A page seen in AI answers but outside the top pages is listed too, so
+  // sorting by AI clicks finds it.
+  for (const [url, ai] of aiByUrl) {
+    if (listed.has(url) || ai.impressions === 0) continue;
+    rows.push({ url, position: null, clicks: null, impressions: null, ctr: null, ...aiFields(url), ...indexFields(url) });
   }
   const lastInspectedAt = statuses.length ? new Date(Math.max(...statuses.map((s) => s.inspectedAt.getTime()))) : null;
 
@@ -79,7 +95,7 @@ export default async function PagesPage({ params }: PagesPageProps) {
     <div>
       <PageHeader
         title="Pages"
-        description={`Landing pages from Search Console, over ${periodPhrase(days)}.`}
+        description={`Landing pages from Search Console, over ${periodPhrase(days)}. AI columns: Google AI Overviews and AI Mode.`}
         slot={{ kind: "period", days }}
         reserveStatus
         actions={

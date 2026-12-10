@@ -230,6 +230,7 @@ async function seed() {
       userId: user.id,
       domain: DEMO_DOMAIN,
       gscProperty: DEMO_GSC,
+      aiSearchBackfilledFor: DEMO_GSC,
     },
   });
   console.log(`Created site: ${site.domain} (${site.id})`);
@@ -283,6 +284,31 @@ async function seed() {
   }
   await db.page.createMany({ data: pageRows });
   console.log(`Created ${pageRows.length} page records (${PAGES.length} pages × ${HISTORY_DAYS} days)`);
+
+  // 3b. Google AI Overviews and AI Mode: a few pages are shown in AI answers
+  // on most days. Google's daily property total is a little under the sum of
+  // the pages, because one answer can show two pages of the site.
+  const aiPages = PAGES.slice(0, 4);
+  const aiPageRows = [];
+  const aiDailyRows = [];
+  for (let day = 0; day < HISTORY_DAYS; day++) {
+    let dayClicks = 0;
+    let dayImps = 0;
+    for (const pg of aiPages) {
+      if (random() < 0.25) continue;
+      const impressions = Math.round(rand(3, 40) * trend(day));
+      const clicks = Math.min(rand(0, 2), impressions);
+      dayClicks += clicks;
+      dayImps += impressions;
+      aiPageRows.push({ siteId: site.id, searchType: "web", url: `https://${DEMO_DOMAIN}${pg.path}`, date: daysAgo(day + 3), clicks, impressions });
+    }
+    if (dayImps > 0) {
+      aiDailyRows.push({ siteId: site.id, searchType: "web", date: daysAgo(day + 3), clicks: dayClicks, impressions: Math.round(dayImps * 0.9) });
+    }
+  }
+  await db.aiSearchPage.createMany({ data: aiPageRows });
+  await db.aiSearchDaily.createMany({ data: aiDailyRows });
+  console.log(`Created ${aiPageRows.length} AI page records and ${aiDailyRows.length} AI daily totals`);
 
   // 4. Saved keywords
   const savedQueries = [

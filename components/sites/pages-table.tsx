@@ -26,6 +26,8 @@ const HEADERS: MetricHeader[] = [
   { label: "Clicks", align: "right", sortKey: "clicks" },
   { label: "Impressions", align: "right", sortKey: "impressions" },
   { label: "CTR", align: "right", sortKey: "ctr" },
+  { label: "AI clicks", align: "right", sortKey: "aiClicks" },
+  { label: "AI impressions", align: "right", sortKey: "aiImpressions" },
 ];
 
 const INDEX_HEADERS: MetricHeader[] = [
@@ -53,6 +55,9 @@ export interface PageRowData {
   clicks: number | null;
   impressions: number | null;
   ctr: number | null;
+  /** Clicks and impressions from AI Overviews and AI Mode in Search; 0 when Google reported none. */
+  aiClicks: number;
+  aiImpressions: number;
   /** null: the index status check has not inspected this URL */
   indexState: IndexState | null;
   /** Google's coverageState */
@@ -226,6 +231,12 @@ export function PagesTable({
                 </td>
                 <td className="px-4 py-[11px] text-right">
                   {page.ctr == null ? <Empty /> : <CtrCell ctr={page.ctr} />}
+                </td>
+                <td className="px-4 py-[11px] text-right">
+                  <NumCell value={page.aiClicks} />
+                </td>
+                <td className="px-4 py-[11px] text-right">
+                  <NumCell value={page.aiImpressions} />
                 </td>
                 {indexChecked && (
                   <>

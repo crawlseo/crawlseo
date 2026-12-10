@@ -190,7 +190,7 @@ describe("gsc-sync job", () => {
     expect(getJobHandler(GSC_SYNC_JOB)!.isPermanent(err)).toBe(false);
   });
 
-  it("queues an alert evaluation once it succeeded", () => {
-    expect(getJobHandler(GSC_SYNC_JOB)!.followUps?.({} as Job)).toEqual(["alerts-evaluate"]);
+  it("queues an alert evaluation and the Google AI sync once it succeeded", () => {
+    expect(getJobHandler(GSC_SYNC_JOB)!.followUps?.({} as Job)).toEqual(["alerts-evaluate", "gsc-ai-sync"]);
   });
 });
