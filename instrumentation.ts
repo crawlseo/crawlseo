@@ -5,6 +5,14 @@ export async function register() {
     // anything can queue or run a job in this process.
     const { registerExtensions } = await import("@/extensions");
     registerExtensions();
+    // One info line about the hosted version, once per server start. Left out
+    // on Vercel, where every cold start would repeat it, and with
+    // CRAWLSEO_HIDE_CLOUD_PROMO=true.
+    if (!process.env.VERCEL) {
+      const { startupHintLine } = await import("@/lib/cloud-hints");
+      const line = startupHintLine();
+      if (line) console.info(line);
+    }
     const { db } = await import("@/lib/db");
     const { recoverCrawlsOnStartup } = await import("@/lib/crawler/lifecycle");
     const { startInlineJobLoop } = await import("@/lib/jobs/inline");

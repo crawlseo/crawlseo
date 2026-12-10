@@ -21,11 +21,15 @@ Notable changes per release. Releases before 0.3.3 are described on the
   `Site.aiSearchBackfilledFor` column (migration
   `20261210000000_gsc_generative_ai`, additive). See
   [Google AI data](README.md#google-ai-data).
-- **crawlseo.cloud hint on the Google AI card.** One muted line under the
-  card links to crawlseo.cloud for answers from ChatGPT, Perplexity and
-  Gemini: a plain link, no tracking. Each user can close it for good;
-  `CRAWLSEO_HIDE_CLOUD_HINT=true` (or `CRAWLSEO_HIDE_CLOUD_PROMO=true`)
-  removes it for the instance.
+- **crawlseo.cloud hints.** One muted line on the Google AI card links to
+  crawlseo.cloud for answers from ChatGPT, Perplexity and Gemini, with
+  empty-state wording before there is any AI data, and the server logs one
+  info line about the hosted version at start. Links carry `utm_source`,
+  `utm_medium` and `utm_campaign` only (the sidebar card's link already did):
+  no request, no image, nothing reported. Each user can close the card line
+  for good. `CRAWLSEO_HIDE_CLOUD_PROMO=true` removes every hint, the log line
+  included; `CRAWLSEO_HIDE_CLOUD_HINT=true` removes only the Google AI card
+  line. See [crawlseo.cloud hints](README.md#crawlseocloud-hints).
 - **Per-site market for DataForSEO (#119).** Site settings has a Market
   section: a country and language from the list DataForSEO Labs supports,
   shipped in the repo (`lib/dataforseo/markets-data.ts`, regenerated with

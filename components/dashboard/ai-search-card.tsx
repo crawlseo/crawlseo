@@ -1,25 +1,23 @@
 import { Card, CardHeader } from "@/components/ui/card";
 import { Stat } from "@/components/ui/stat";
 import { CloudHint } from "@/components/dashboard/cloud-hint";
+import { aiCardHintEnabled } from "@/lib/cloud-hints";
 import { getAiSearchSummary } from "@/lib/ai-search-metrics";
 import { formatCtr } from "@/lib/seo-metrics";
 import { periodPhrase, type PeriodDays } from "@/lib/period";
-
-/** Off for the whole instance with CRAWLSEO_HIDE_CLOUD_HINT=true, or with the sidebar card's CRAWLSEO_HIDE_CLOUD_PROMO=true. */
-export function cloudHintEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  const on = (v: string | undefined) => v?.trim().toLowerCase() === "true";
-  return !on(env.CRAWLSEO_HIDE_CLOUD_HINT) && !on(env.CRAWLSEO_HIDE_CLOUD_PROMO);
-}
 
 /**
  * Google's generative AI performance for the selected period: clicks,
  * impressions and CTR from AI Overviews and AI Mode in Search, with Discover
  * on its own line when it has any. Before the first AI sync of the property
- * the tiles show "nothing yet" instead of zeros.
+ * the tiles show "nothing yet" instead of zeros. The crawlseo.cloud line at
+ * the end is the empty-state wording while there is no AI data yet (not
+ * synced, or no AI impressions in the period), and the card wording after.
  */
 export async function AiSearchCard({ siteId, days }: { siteId: string; days: PeriodDays }) {
   const { web, discover, synced } = await getAiSearchSummary(siteId, days);
   const value = (text: string) => (synced ? text : null);
+  const empty = !synced || (web.impressions === 0 && discover.impressions === 0);
 
   return (
     <Card aria-labelledby="ai-search-title">
@@ -46,7 +44,7 @@ export async function AiSearchCard({ siteId, days }: { siteId: string; days: Per
       <p className="text-caption text-muted-foreground">
         Per page only: Google gives no queries or positions for AI answers. The Gemini app is not included.
       </p>
-      {cloudHintEnabled() && <CloudHint />}
+      {aiCardHintEnabled() && <CloudHint empty={empty} />}
     </Card>
   );
 }

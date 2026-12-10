@@ -2,6 +2,8 @@
 
 The MCP (Model Context Protocol) server for [crawlseo](https://github.com/crawlseo/crawlseo), the open-source SEO monitoring app. It lets an AI agent such as Claude Code read your sites' Search Console data, crawl issues, Core Web Vitals and SEO opportunities.
 
+Hosted version with AI answer tracking: [crawlseo.cloud](https://crawlseo.cloud/?utm_source=oss&utm_medium=npm).
+
 **Read-only.** Every tool reads through your crawlseo instance's API (`/api/v1`) with an access key, and only sends GET requests. No tool writes, queues or triggers anything: there is no tool to start a crawl or a sync. The server never connects to a database, and the key sees the sites of its own account only.
 
 ## Get a key
