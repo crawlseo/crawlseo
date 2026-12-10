@@ -3,15 +3,16 @@
 import { useState, useSyncExternalStore } from "react";
 import { ArrowUpRightIcon, CloseIcon } from "@/components/icons";
 import { buttonVariants } from "@/components/ui/button";
+import { cloudAppUrl } from "@/lib/cloud-hints";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "crawlseo-cloud-promo-hidden";
-const CLOUD_URL = "https://crawlseo.cloud/?utm_source=oss&utm_medium=app&utm_campaign=sidebar";
+const CLOUD_URL = cloudAppUrl("sidebar");
 
 /**
  * One card in the sidebar pointing to the hosted AI visibility product,
- * styled as the ink CTA card of crawlseo.cloud. A plain link: no request,
- * no image and no tracking leaves the app. Hidden for good with
+ * styled as the ink CTA card of crawlseo.cloud. A plain link with utm_
+ * parameters: no request, no image, nothing reported. Hidden for good with
  * CRAWLSEO_HIDE_CLOUD_PROMO=true (the server leaves it out), or per browser
  * with the Hide button (remembered in localStorage).
  */

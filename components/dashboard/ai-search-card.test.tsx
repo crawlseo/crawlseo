@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getAiSearchSummary } = vi.hoisted(() => ({ getAiSearchSummary: vi.fn() }));
 vi.mock("@/lib/ai-search-metrics", () => ({ getAiSearchSummary }));
-const hint = vi.hoisted(() => vi.fn(() => <p>cloud hint</p>));
+const hint = vi.hoisted(() => vi.fn(({ empty }: { empty?: boolean }) => <p>{empty ? "empty cloud hint" : "cloud hint"}</p>));
 vi.mock("@/components/dashboard/cloud-hint", () => ({ CloudHint: hint }));
 
-import { AiSearchCard, cloudHintEnabled } from "./ai-search-card";
+import { AiSearchCard } from "./ai-search-card";
 
 const render = async () => renderToStaticMarkup(await AiSearchCard({ siteId: "site-1", days: 28 }));
 
@@ -32,7 +32,7 @@ describe("Google AI card", () => {
     expect(html).toContain(">1.02%<");
     expect(html).toContain("Per page only: Google gives no queries or positions for AI answers. The Gemini app is not included.");
     expect(html).not.toContain("Discover");
-    expect(html).toContain("cloud hint");
+    expect(html).toContain(">cloud hint<");
   });
 
   it("adds Discover when it has impressions", async () => {
@@ -45,19 +45,18 @@ describe("Google AI card", () => {
     const html = await render();
     expect(html).toContain("The first sync of AI data has not finished yet.");
     expect(html).toContain("Nothing yet");
+    expect(html).toContain(">empty cloud hint<");
   });
 
-  it("leaves the hint out when the instance hides it", async () => {
-    process.env.CRAWLSEO_HIDE_CLOUD_HINT = "true";
+  it("uses the empty-state line when the period has no AI rows", async () => {
+    getAiSearchSummary.mockResolvedValue({ ...summary, web: { clicks: 0, impressions: 0, ctr: 0, pages: 0 } });
+    expect(await render()).toContain(">empty cloud hint<");
+  });
+
+  it.each(["CRAWLSEO_HIDE_CLOUD_HINT", "CRAWLSEO_HIDE_CLOUD_PROMO"])("leaves both lines out with %s=true", async (name) => {
+    process.env[name] = "true";
     expect(await render()).not.toContain("cloud hint");
-  });
-});
-
-describe("cloud hint switch", () => {
-  it("is on by default and off with either hide variable", () => {
-    expect(cloudHintEnabled({})).toBe(true);
-    expect(cloudHintEnabled({ CRAWLSEO_HIDE_CLOUD_HINT: " TRUE " })).toBe(false);
-    expect(cloudHintEnabled({ CRAWLSEO_HIDE_CLOUD_PROMO: "true" })).toBe(false);
-    expect(cloudHintEnabled({ CRAWLSEO_HIDE_CLOUD_HINT: "false" })).toBe(true);
+    getAiSearchSummary.mockResolvedValue({ ...summary, synced: false });
+    expect(await render()).not.toContain("cloud hint");
   });
 });

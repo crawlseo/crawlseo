@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { APP_VERSION } from "@/lib/version";
 import { availableUpdate } from "@/lib/update-check";
+import { cloudHintsEnabled } from "@/lib/cloud-hints";
 
 export default async function DashboardLayout({
   children,
@@ -42,7 +43,7 @@ export default async function DashboardLayout({
       version={APP_VERSION}
       update={availableUpdate()}
       sites={sites.map((s) => ({ ...s, dataThrough: dataThrough[s.id] ?? null }))}
-      showCloudPromo={process.env.CRAWLSEO_HIDE_CLOUD_PROMO?.trim().toLowerCase() !== "true"}
+      showCloudPromo={cloudHintsEnabled()}
     >
       {children}
     </AppShell>

@@ -9,10 +9,11 @@ describe("cloud hint", () => {
     expect(renderToStaticMarkup(<CloudHint />)).toBe("");
   });
 
-  it("links to crawlseo.cloud plainly: no tracking parameters, no image", () => {
+  it("links to crawlseo.cloud plainly: utm_ parameters per place, no image, no request", () => {
     const source = readFileSync(join(__dirname, "cloud-hint.tsx"), "utf8");
-    expect(source).toContain('href="https://crawlseo.cloud"');
-    expect(source).not.toMatch(/utm_|<img|fetch\(/);
-    expect(source).toContain("This shows clicks from Google AI. To see what ChatGPT, Perplexity and Gemini answer about your brand, try");
+    expect(source).toContain('cloudAppUrl(empty ? "ai-empty" : "ai-card")');
+    expect(source).not.toMatch(/<img|fetch\(/);
+    expect(source).toContain("This shows clicks from Google AI. To see what ChatGPT, Perplexity and Gemini answer about your brand, try ");
+    expect(source).toContain("AI answer tracking for ChatGPT, Perplexity and Gemini: ");
   });
 });

@@ -17,6 +17,9 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  # The package description on ghcr.io: the image label for each platform and
+  # the annotation on the multi-arch index, which is what ghcr.io shows.
+  IMAGE_DESCRIPTION: "Open-source SEO monitoring: Search Console, crawler, Core Web Vitals and MCP in one self-hosted app. Hosted version with AI answer tracking: https://crawlseo.cloud/?utm_source=oss&utm_medium=ghcr"
 
 concurrency:
   group: docker-${{ github.workflow }}-${{ github.ref }}
@@ -64,6 +67,8 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          labels: |
+            org.opencontainers.image.description=${{ env.IMAGE_DESCRIPTION }}
 
       # ---- Boot smoke test -------------------------------------------------
       # A green build is not a bootable image: issue #27 shipped an image
@@ -250,7 +255,7 @@ jobs:
           args=()
           while IFS= read -r tag; do args+=(-t "$tag"); done < <(jq -r '.tags[]' <<< "$METADATA_JSON")
           for d in "${digests[@]}"; do args+=("${REGISTRY}/${IMAGE_NAME}@sha256:${d}"); done
-          docker buildx imagetools create "${args[@]}"
+          docker buildx imagetools create --annotation "index:org.opencontainers.image.description=${IMAGE_DESCRIPTION}" "${args[@]}"
 
       - name: Inspect published image
         if: github.event_name != 'pull_request'

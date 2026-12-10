@@ -24,6 +24,8 @@ Google Search Console, a site crawler, Core Web Vitals and an MCP server in one 
   <img src="docs/screenshots/dashboard.png" alt="crawlseo overview with Quilltab sample data" width="800" />
 </p>
 
+> **Hosted version.** [crawlseo.cloud](https://crawlseo.cloud/?utm_source=oss&utm_medium=readme) is the hosted version from the same team, with AI answer tracking: what ChatGPT, Perplexity and Gemini say about your site. crawlseo itself stays free, open source and self-hosted.
+
 ## Why crawlseo?
 
 | | crawlseo |
@@ -590,8 +592,8 @@ There is no long-running process on Vercel, so:
 | `NEXTAUTH_URL` | No | Public base URL of the app, e.g. `https://seo.example.com`. Set it on a server; locally the request host is used |
 | `DISABLE_REGISTRATION` | No | Set to `true` to close sign-up: a Google account that has never signed in on this instance is refused, while accounts that already signed in keep signing in |
 | `REGISTRATION_CLOSED_MESSAGE` | No | What the login page tells an account that registration refused. Plain text, at most 200 characters, shown as text (no HTML). Unset or blank keeps the default line |
-| `CRAWLSEO_HIDE_CLOUD_PROMO` | No | Set to `true` to remove the crawlseo.cloud card from the sidebar. Also hides the hint under the Google AI card |
-| `CRAWLSEO_HIDE_CLOUD_HINT` | No | Set to `true` to remove the one-line crawlseo.cloud hint under the Google AI card on the overview |
+| `CRAWLSEO_HIDE_CLOUD_PROMO` | No | Set to `true` to remove every crawlseo.cloud hint: the sidebar card, the line on the Google AI card and the server start log line. See [crawlseo.cloud hints](#crawlseocloud-hints) |
+| `CRAWLSEO_HIDE_CLOUD_HINT` | No | Set to `true` to remove only the one-line crawlseo.cloud hint on the Google AI card on the overview |
 | `CRAWLSEO_UPDATE_CHECK` | No | Set to `false` to turn off the daily update check: no request to GitHub is made and the sidebar shows no update notice |
 | `CRAWL_MAX_MINUTES` | No | Time limit of one crawl in minutes (default `30`). A host whose Crawl-delay does not fit in it is stopped early, with a message on the crawl page |
 | `CRAWL_MAX_PAGES` | No | Most pages one crawl may fetch (default `2000`). The server applies it to every crawl, from the web app and from the schedule, whatever page count the request asks for |
@@ -621,11 +623,23 @@ There is no long-running process on Vercel, so:
 | `ALERT_EMAILS_ENABLED` | No | Set to `false` to turn alert emails off for the instance: nothing is sent and Settings shows no email form. See [Alert emails](#alert-emails) |
 | `CRON_SECRET` | Vercel | Protects `/api/cron/tick`. Without it the route refuses every request |
 
-### The crawlseo.cloud card
+### crawlseo.cloud hints
 
-The sidebar shows one card about [crawlseo.cloud](https://crawlseo.cloud), the hosted AI visibility product from the same team. It is a plain link to the crawlseo.cloud home page with `utm_source=oss` in the URL (plus `utm_medium=app` and `utm_campaign=sidebar`). The app makes no request for it, loads no image and reports nothing about it. Each user can hide it with the × button (remembered in that browser), and `CRAWLSEO_HIDE_CLOUD_PROMO=true` removes it for everyone on the instance.
+The app mentions [crawlseo.cloud](https://crawlseo.cloud), the hosted version from the same team with AI answer tracking, in these places and nowhere else:
 
-The "Google AI Overviews and AI Mode" card on the overview ends with one muted line: Google AI data covers Google only, and crawlseo.cloud tracks what ChatGPT, Perplexity and Gemini answer. It is a plain link to `https://crawlseo.cloud`, with no tracking parameters, no image and no request. The close button hides it for good in that browser, and `CRAWLSEO_HIDE_CLOUD_HINT=true` (or `CRAWLSEO_HIDE_CLOUD_PROMO=true`) removes it for everyone on the instance. It appears nowhere else in the app.
+| Where | What | `utm_campaign` | Hidden per browser |
+|---|---|---|---|
+| Sidebar | One card, "See what AI assistants say about your website." | `sidebar` | × button |
+| Google AI card on the overview, with data | One muted line: Google AI data covers Google only, crawlseo.cloud tracks ChatGPT, Perplexity and Gemini | `ai-card` | × button |
+| Google AI card on the overview, before there is any AI data | One muted line: "AI answer tracking for ChatGPT, Perplexity and Gemini: crawlseo.cloud" (replaces the line above) | `ai-empty` | × button (the same one) |
+| Server start log | One info line: "crawlseo.cloud: hosted version with AI answer tracking" and the link (`utm_medium=log`). Not on Vercel | none | none |
+
+Each link goes to the crawlseo.cloud home page with `utm_source=oss&utm_medium=app` and the campaign above in the URL, nothing else. The app makes no request for a hint, loads no image from crawlseo.cloud and reports nothing about it. A hint closed with × is remembered in that browser (localStorage) and does not come back. Hints never appear in alert emails, webhooks, MCP tool responses, the read-only API or popups.
+
+Two switches for the whole instance:
+
+- `CRAWLSEO_HIDE_CLOUD_PROMO=true` removes every hint above, the log line included.
+- `CRAWLSEO_HIDE_CLOUD_HINT=true` removes only the lines on the Google AI card.
 
 ## Contributing
 
