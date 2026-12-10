@@ -52,7 +52,7 @@ The app talks to outside services only in these cases:
 
 | Destination | When | What is sent | How to turn it off |
 |---|---|---|---|
-| Google (sign-in, Search Console, PageSpeed Insights) | When you sign in, connect Google, add a site or sync, run a vitals or index status check, inspect a URL through `/api/v1` or the MCP, or disconnect Google. Also on the schedule: a GSC sync and an index status check (URL Inspection of the sitemap URLs the latest crawl read, at most `INDEX_STATUS_DAILY_CAP` a day) per site each day and a vitals check per site each week, or as often as you set in Settings > Schedule | Requests for your own properties and pages | Don't run syncs, vitals or index status checks or URL inspections, or disconnect Google in Settings > Connections. For the schedule: vitals checks Off in Settings > Schedule, `SCHEDULE_GSC_SYNC_HOURS=0`, `SCHEDULE_INDEX_STATUS_HOURS=0`, `SCHEDULE_VITALS_DAYS=0` or `SCHEDULER_ENABLED=false` |
+| Google (sign-in, Search Console, PageSpeed Insights) | When you sign in, connect Google, add a site or sync, run a vitals or index status check, inspect a URL through `/api/v1` or the MCP, or disconnect Google. Also on the schedule: a GSC sync (with Google's generative AI data) and an index status check (URL Inspection of the sitemap URLs the latest crawl read, at most `INDEX_STATUS_DAILY_CAP` a day) per site each day and a vitals check per site each week, or as often as you set in Settings > Schedule | Requests for your own properties and pages | Don't run syncs, vitals or index status checks or URL inspections, or disconnect Google in Settings > Connections. For the schedule: vitals checks Off in Settings > Schedule, `SCHEDULE_GSC_SYNC_HOURS=0`, `SCHEDULE_INDEX_STATUS_HOURS=0`, `SCHEDULE_VITALS_DAYS=0` or `SCHEDULER_ENABLED=false` |
 | Bing Webmaster Tools | Only if you add your own Bing API key; then also a sync per site each day | Requests for your own Bing sites | Remove the key in Settings > Connections, or `SCHEDULE_BING_SYNC_HOURS=0` |
 | DataForSEO | Only if you add your own DataForSEO key | The keyword and domain queries you run, with the site's market (country and language) | Remove the key in Settings > Connections |
 | Google autocomplete | Keyword suggestions when DataForSEO is not set up | The seed keyword you typed, with the site's market language and country | Don't use keyword suggestions |
@@ -70,6 +70,14 @@ The hosts behind these rows are `accounts.google.com`, `oauth2.googleapis.com`, 
 ### 🔍 GSC Analytics
 
 Keywords, pages, clicks, impressions, position tracking with 28-day comparison and delta indicators.
+
+**Google AI Overviews and AI Mode.** Clicks and impressions your pages get from Google's generative AI features, from the Search Console API's `generativeAi` scope: AI clicks and AI impressions columns on Pages, and a card on the overview with clicks, impressions and CTR for the selected period. See [Google AI data](#google-ai-data).
+
+<p align="center">
+  <img src="docs/screenshots/google-ai-card.png" alt="Google AI Overviews and AI Mode card" width="800" />
+  <br />
+  <em>Clicks, impressions and CTR from Google AI Overviews and AI Mode for the selected period</em>
+</p>
 
 <p align="center">
   <img src="docs/screenshots/keywords.png" alt="Keywords: GSC analytics" width="800" />
@@ -112,6 +120,7 @@ Pages marked noindex are crawled but not scored. A page counts as noindex when a
 | 💡 | **SEO Opportunities** | Striking distance keywords, low CTR, content decay, cannibalization detection |
 | 🔔 | **Alerts** | Traffic drops, position drops, low crawl health, sites that are mostly noindex and degraded vitals. Checked after each sync and crawl and when you press Evaluate now, shown in the app, and sent to your [webhook](#alert-webhooks) and [email](#alert-emails) if you set them up |
 | 📥 | **CSV Export** | Export keywords and pages data for offline analysis |
+| ☁️ | **AI answer tracking** | What ChatGPT, Perplexity and Gemini answer about your brand is tracked in [crawlseo.cloud](https://crawlseo.cloud), the hosted product from the same team. Not part of this repository |
 
 GSC sync, crawls and Core Web Vitals checks run when you start them in the app. There is no built-in schedule yet.
 
@@ -361,6 +370,18 @@ stays off whatever a user set. Scheduled crawls and vitals checks need the
 worker or an app in inline mode, so on Vercel these settings apply only when a
 worker is connected to the same database.
 
+### Google AI data
+
+Since 9 December 2026 the Search Console API reports Google's generative AI performance: `searchanalytics.query` with `"scope": "generativeAi"`. After every GSC sync (scheduled, from the Sync button, or when a site is added) the app queues a `gsc-ai-sync` job that asks for it:
+
+- **What:** clicks and impressions per page and day, for `web` (AI Overviews and AI Mode in Search) and `discover` (generative AI features in Discover), plus Google's daily total for the whole property, so the overview matches the Search Console report even when one AI answer shows two of your pages.
+- **What not:** Google gives no queries and no average position for this data, and it does not include the Gemini app.
+- **When:** the first sync of a property backfills from 18 May 2026, the first day Google has. Every sync after that refreshes the last 28 days, the same window as the main GSC sync, because Google revises recent days. Pointing a site at another property clears its AI data and backfills again.
+- **Where:** the Pages page has AI clicks and AI impressions columns (sortable; a page Google reported nothing for shows 0), and the overview has a "Google AI Overviews and AI Mode" card with clicks, impressions and CTR for the selected period, plus Discover when it has any.
+- **Permissions and quota:** the same read-only Search Console scope as before, nothing new to grant. Each sync makes four requests per site (two search types, by page and by day), more only for a property with over 25,000 rows. A failure, an exhausted quota included, is retried with the queue's backoff.
+
+No rows from Google means no AI impressions in the period, not an error. `SCHEDULE_GSC_SYNC_HOURS` and `SCHEDULER_ENABLED` control it together with the GSC sync.
+
 ### Alert webhooks
 
 Alerts are checked after each GSC or Bing sync, after each crawl and when you
@@ -569,7 +590,8 @@ There is no long-running process on Vercel, so:
 | `NEXTAUTH_URL` | No | Public base URL of the app, e.g. `https://seo.example.com`. Set it on a server; locally the request host is used |
 | `DISABLE_REGISTRATION` | No | Set to `true` to close sign-up: a Google account that has never signed in on this instance is refused, while accounts that already signed in keep signing in |
 | `REGISTRATION_CLOSED_MESSAGE` | No | What the login page tells an account that registration refused. Plain text, at most 200 characters, shown as text (no HTML). Unset or blank keeps the default line |
-| `CRAWLSEO_HIDE_CLOUD_PROMO` | No | Set to `true` to remove the crawlseo.cloud card from the sidebar |
+| `CRAWLSEO_HIDE_CLOUD_PROMO` | No | Set to `true` to remove the crawlseo.cloud card from the sidebar. Also hides the hint under the Google AI card |
+| `CRAWLSEO_HIDE_CLOUD_HINT` | No | Set to `true` to remove the one-line crawlseo.cloud hint under the Google AI card on the overview |
 | `CRAWLSEO_UPDATE_CHECK` | No | Set to `false` to turn off the daily update check: no request to GitHub is made and the sidebar shows no update notice |
 | `CRAWL_MAX_MINUTES` | No | Time limit of one crawl in minutes (default `30`). A host whose Crawl-delay does not fit in it is stopped early, with a message on the crawl page |
 | `CRAWL_MAX_PAGES` | No | Most pages one crawl may fetch (default `2000`). The server applies it to every crawl, from the web app and from the schedule, whatever page count the request asks for |
@@ -602,6 +624,8 @@ There is no long-running process on Vercel, so:
 ### The crawlseo.cloud card
 
 The sidebar shows one card about [crawlseo.cloud](https://crawlseo.cloud), the hosted AI visibility product from the same team. It is a plain link to the crawlseo.cloud home page with `utm_source=oss` in the URL (plus `utm_medium=app` and `utm_campaign=sidebar`). The app makes no request for it, loads no image and reports nothing about it. Each user can hide it with the × button (remembered in that browser), and `CRAWLSEO_HIDE_CLOUD_PROMO=true` removes it for everyone on the instance.
+
+The "Google AI Overviews and AI Mode" card on the overview ends with one muted line: Google AI data covers Google only, and crawlseo.cloud tracks what ChatGPT, Perplexity and Gemini answer. It is a plain link to `https://crawlseo.cloud`, with no tracking parameters, no image and no request. The close button hides it for good in that browser, and `CRAWLSEO_HIDE_CLOUD_HINT=true` (or `CRAWLSEO_HIDE_CLOUD_PROMO=true`) removes it for everyone on the instance. It appears nowhere else in the app.
 
 ## Contributing
 

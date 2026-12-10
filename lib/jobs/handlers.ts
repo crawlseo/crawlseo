@@ -5,6 +5,7 @@ import { ensureDefaultAlerts, evaluateAlertsForUser } from "@/lib/alerts/evaluat
 import { BingKeyMissingError } from "@/lib/bing/bing-client";
 import { ReauthRequiredError } from "@/lib/google";
 import { runGSCSync } from "@/lib/workers/gsc-sync";
+import { syncGenerativeAi } from "@/lib/workers/gsc-ai-sync";
 import { syncBingDataForSite } from "@/lib/workers/bing-sync";
 import { syncIndexStatus } from "@/lib/workers/index-status-sync";
 import { syncVitalsForSite } from "@/lib/workers/vitals-sync";
@@ -54,6 +55,7 @@ export function jobTypes(cls?: JobClass): string[] {
 export const CRAWL_JOB = "crawl";
 export const VITALS_JOB = "vitals";
 export const GSC_SYNC_JOB = "gsc-sync";
+export const GSC_AI_SYNC_JOB = "gsc-ai-sync";
 export const BING_SYNC_JOB = "bing-sync";
 export const INDEX_STATUS_JOB = "index-status";
 export const ALERTS_EVALUATE_JOB = "alerts-evaluate";
@@ -158,7 +160,9 @@ const gscSyncHandler: JobHandler = {
   class: "SHORT",
   maxAttempts: 3,
   isPermanent: isPermanentJobError,
-  followUps: () => [ALERTS_EVALUATE_JOB],
+  // Every GSC sync (scheduled, manual, on site connect) is followed by the
+  // generative AI sync, a job of its own so a failure there leaves this one done.
+  followUps: () => [ALERTS_EVALUATE_JOB, GSC_AI_SYNC_JOB],
   async run({ db, job }) {
     const site = await siteOf(db, job);
     if (!site.gscProperty) {
@@ -172,6 +176,42 @@ const gscSyncHandler: JobHandler = {
         startDate: result.startDate,
         endDate: result.endDate,
       };
+    } catch (err) {
+      if (err instanceof ReauthRequiredError) {
+        throw new JobError(err.message, { code: "REAUTH_REQUIRED", permanent: true });
+      }
+      throw err;
+    }
+  },
+};
+
+/**
+ * Google's generative AI clicks and impressions (AI Overviews, AI Mode,
+ * Discover). The first run for a property backfills from 18 May 2026, later
+ * runs refresh the last 28 days. Failures retry with the queue's backoff; an
+ * exhausted quota (HTTP 429) is retried too, since it refills within the day.
+ */
+const gscAiSyncHandler: JobHandler = {
+  type: GSC_AI_SYNC_JOB,
+  class: "SHORT",
+  maxAttempts: 3,
+  isPermanent: isPermanentJobError,
+  async run({ db, job }) {
+    const site = await siteOf(db, job);
+    if (!site.gscProperty) {
+      throw new JobError("Site does not have GSC property connected", { code: "NOT_CONNECTED", permanent: true });
+    }
+    const { aiSearchBackfilledFor } = await db.site.findUniqueOrThrow({
+      where: { id: site.id },
+      select: { aiSearchBackfilledFor: true },
+    });
+    try {
+      return await syncGenerativeAi(db, {
+        id: site.id,
+        userId: site.userId,
+        gscProperty: site.gscProperty,
+        aiSearchBackfilledFor,
+      });
     } catch (err) {
       if (err instanceof ReauthRequiredError) {
         throw new JobError(err.message, { code: "REAUTH_REQUIRED", permanent: true });
@@ -342,6 +382,7 @@ export const BUILT_IN_JOB_HANDLERS: readonly JobHandler[] = [
   crawlHandler,
   vitalsHandler,
   gscSyncHandler,
+  gscAiSyncHandler,
   bingSyncHandler,
   indexStatusHandler,
   alertsEvaluateHandler,

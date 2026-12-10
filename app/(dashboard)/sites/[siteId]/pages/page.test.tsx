@@ -5,19 +5,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // column, a page that dropped out of the index told from one never in it, and
 // a sitemap URL out of the index listed even with no Search Console row.
 
-const { db, getTopPages } = vi.hoisted(() => ({
+const { db, getTopPages, getAiPageMetrics } = vi.hoisted(() => ({
   db: {
     site: { findUnique: vi.fn() },
     indexStatus: { findMany: vi.fn() },
     indexStatusChange: { findMany: vi.fn() },
   },
   getTopPages: vi.fn(),
+  getAiPageMetrics: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => ({ user: { id: "user-1" } })) }));
 vi.mock("@/lib/db", () => ({ db }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/sites/site-1/pages" }));
 vi.mock("@/lib/seo-metrics", async (orig) => ({ ...(await orig<object>()), getTopPages }));
+vi.mock("@/lib/ai-search-metrics", () => ({ getAiPageMetrics }));
 vi.mock("@/lib/period-server", () => ({ getPeriod: vi.fn(async () => 28) }));
 vi.mock("@/components/sites/sync-button", () => ({ SyncButton: () => null }));
 vi.mock("@/components/ui/csv-export-button", () => ({ CsvExportButton: () => null }));
@@ -42,6 +44,7 @@ beforeEach(() => {
   db.indexStatus.findMany.mockResolvedValue([]);
   db.indexStatusChange.findMany.mockResolvedValue([]);
   getTopPages.mockResolvedValue([page("a", 30), page("unchecked", 20)]);
+  getAiPageMetrics.mockResolvedValue(new Map());
 });
 
 describe("pages page with index status", () => {
@@ -79,5 +82,26 @@ describe("pages page with index status", () => {
     expect(html).toContain("Not indexed (1)");
     expect(html).toContain("Indexed (1)");
     expect(html).not.toContain("—");
+  });
+});
+
+describe("pages page with Google AI data", () => {
+  it("shows sortable AI columns, 0 for a page with no AI rows, and lists a page seen only in AI answers", async () => {
+    getAiPageMetrics.mockResolvedValue(
+      new Map([
+        ["https://quilltab.app/a", { clicks: 7, impressions: 1234 }],
+        ["https://quilltab.app/ai-only", { clicks: 1, impressions: 9 }],
+      ])
+    );
+    const html = await render();
+
+    expect(html).toContain('title="Sort by AI clicks"');
+    expect(html).toContain('title="Sort by AI impressions"');
+    expect(html).toContain("1,234");
+    expect(html).toContain("quilltab.app/ai-only");
+    // "unchecked" has no AI row: its AI cells read 0, not a dash.
+    const unchecked = html.slice(html.indexOf("quilltab.app/unchecked"));
+    const row = unchecked.slice(0, unchecked.indexOf("</tr>"));
+    expect(row.match(/>0<\/span>/g)).toHaveLength(2);
   });
 });

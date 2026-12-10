@@ -16,8 +16,8 @@
       "files": ["lib/update-check.ts"]
     },
     "crawlseo.cloud": {
-      "reason": "Info URL in the crawler User-Agent, and the sidebar card link",
-      "files": ["lib/crawler/engine.ts", "components/layout/cloud-promo.tsx"]
+      "reason": "Info URL in the crawler User-Agent, the sidebar card link and the hint link under the Google AI card",
+      "files": ["lib/crawler/engine.ts", "components/layout/cloud-promo.tsx", "components/dashboard/cloud-hint.tsx"]
     },
     "www.bing.com": {
       "reason": "Help link in Settings > Connections",
