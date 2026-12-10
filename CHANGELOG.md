@@ -26,14 +26,21 @@ Notable changes per release. Releases before 0.3.3 are described on the
   Gemini: a plain link, no tracking. Each user can close it for good;
   `CRAWLSEO_HIDE_CLOUD_HINT=true` (or `CRAWLSEO_HIDE_CLOUD_PROMO=true`)
   removes it for the instance.
-
-- **Per-site market for DataForSEO (#117).** Site settings has a Market
+- **Per-site market for DataForSEO (#119).** Site settings has a Market
   section: a country and language from the list DataForSEO Labs supports,
   shipped in the repo (`lib/dataforseo/markets-data.ts`, regenerated with
   `scripts/gen-dataforseo-markets.mjs`). Keyword research and domain overview
   send the site's `location_code` and `language_code`, and the Autocomplete
   fallback asks in the same language and country. Results name the market
   they are for. Existing sites keep United States / English.
+- **Index status history (#120).** For each site with a Search Console
+  property, a daily `index-status` job inspects the URLs of the sitemap the
+  latest crawl read (up to `INDEX_STATUS_DAILY_CAP`, default 500 a day,
+  never-inspected URLs first) and keeps the latest state per URL plus a row
+  for every change. Pages shows an Index status column (Indexed, Not indexed,
+  Dropped out, Unknown, Not checked), a Last crawl column and a status filter.
+  Read through `GET /api/v1/sites/{siteId}/index-status` and the MCP tool
+  `get_index_status`. `SCHEDULE_INDEX_STATUS_HOURS=0` turns it off.
 
 ## 0.4.0 (2026-12-08)
 
