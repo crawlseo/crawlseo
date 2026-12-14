@@ -372,6 +372,16 @@ stays off whatever a user set. Scheduled crawls and vitals checks need the
 worker or an app in inline mode, so on Vercel these settings apply only when a
 worker is connected to the same database.
 
+### Search Console data
+
+What a GSC sync stores, and how the dashboard counts it:
+
+- **Totals:** Google's property totals per day (`searchanalytics.query` with dimensions `date` only), for the last 184 days, in one request. The clicks, impressions, position and CTR cards, the traffic chart and the `/api/v1` and MCP overview read these, so no row limit and no anonymised query makes them undercount. Only days Google calls final are stored. A final day with no row from Google is stored as zero.
+- **Detail:** pages and keywords one day at a time, paging through Google's 25,000 rows per request. Google returns at most 50,000 rows per day: a day that reaches that is marked truncated, and its totals stay whole. A regular sync refreshes 28 days; the first sync of a property fetches 56, so a 28-day period has a full period before it.
+- **Honest outcome:** each sync leaves an import record with its range, status (complete, partial, failed) and counts. A day is replaced only after all of its rows are saved; a day whose request or write fails keeps its earlier rows, and the Sync button says how many days were imported, truncated or not saved, and why.
+- **Comparisons:** a change is shown only when the period before is fully covered. Otherwise a card says "No previous period yet", or "New traffic" when Google reported zero for that period.
+- **Calendar:** Search Console days are Pacific time. "Today" is resolved in `America/Los_Angeles`, and the default ranges of the dashboard, the chart, rank history and `/api/v1` end on the last complete Google day (today minus 3 days). Explicit `startDate` and `endDate` in `/api/v1` are kept as given; keywords, pages and traffic also return `coverage` for the period. Bing keeps its own calendar.
+
 ### Google AI data
 
 Since 9 December 2026 the Search Console API reports Google's generative AI performance: `searchanalytics.query` with `"scope": "generativeAi"`. After every GSC sync (scheduled, from the Sync button, or when a site is added) the app queues a `gsc-ai-sync` job that asks for it:

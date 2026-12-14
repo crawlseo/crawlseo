@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatDay } from "@/lib/format";
+import { eachDay, gscRange } from "@/lib/google/gsc-date";
 
 interface TrafficChartProps {
   siteId: string;
@@ -17,22 +18,20 @@ interface ChartData {
 type Day = { date: string; clicks: number | null; impressions: number | null };
 
 
-/** Every calendar day from the first synced day to today; days GSC has not reported stay null. */
-function fillDays(data: ChartData[]): Day[] {
+/**
+ * Every day of the period, from the shared GSC calendar (gscRange: Pacific
+ * days, ending on the last complete Google day), so the chart shows the same
+ * days as the cards. A day Search Console has not reported stays null; a day
+ * Google verified as empty comes back as 0.
+ */
+export function fillDays(data: ChartData[], days: number, now: Date = new Date()): Day[] {
   if (data.length === 0) return [];
   const byDate = new Map(data.map((d) => [d.date, d]));
-  const out: Day[] = [];
-  const end = new Date().toISOString().slice(0, 10);
-  for (
-    let t = Date.parse(`${data[0].date}T00:00:00Z`);
-    new Date(t).toISOString().slice(0, 10) <= end;
-    t += 86_400_000
-  ) {
-    const date = new Date(t).toISOString().slice(0, 10);
+  const { start, end } = gscRange(days, now);
+  return eachDay(start, end).map((date) => {
     const row = byDate.get(date);
-    out.push({ date, clicks: row?.clicks ?? null, impressions: row?.impressions ?? null });
-  }
-  return out;
+    return { date, clicks: row?.clicks ?? null, impressions: row?.impressions ?? null };
+  });
 }
 
 /**
@@ -71,7 +70,7 @@ export function TrafficChart({ siteId, days = 90 }: TrafficChartProps) {
     };
   }, [siteId, days]);
 
-  const series = useMemo(() => fillDays(data), [data]);
+  const series = useMemo(() => fillDays(data, days), [data, days]);
   const max = Math.max(1, ...series.map((d) => d.clicks ?? 0));
   const missing = series.filter((d) => d.clicks === null).length;
 

@@ -10,7 +10,7 @@ import { pendingNote, waitForJob, type JobView } from "@/lib/jobs/client";
 import { cn } from "@/lib/utils";
 
 export type SyncOutcome =
-  | { tone: "success" | "empty" | "error"; text: string }
+  | { tone: "success" | "empty" | "error" | "partial"; text: string }
   | { tone: "reauth"; text: string }
   | { tone: "waiting"; text: string };
 
@@ -21,26 +21,73 @@ type SyncResponse = {
   pagesInserted?: number;
   startDate?: string;
   endDate?: string;
+  // Since OSS-R2: how the import ended and its day counts.
+  status?: "complete" | "partial" | "failed";
+  daysWithTotals?: number;
+  daysEmpty?: number;
+  daysTotal?: number;
+  daysImported?: number;
+  daysTruncated?: number;
+  daysFailed?: number;
+  failureReason?: string;
 };
 
-/** What a finished sync says. Zero keywords and zero pages is not a success: Search Console sent nothing. */
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** "Imported 28 days", with the truncated days when there are any. */
+function importedText(data: SyncResponse): string {
+  const truncated = data.daysTruncated ?? 0;
+  const imported = `Imported ${plural(data.daysImported ?? 0, "day")}`;
+  return truncated > 0
+    ? `${imported}, ${plural(truncated, "day")} truncated at Google's 50,000 rows a day`
+    : imported;
+}
+
+/**
+ * What a finished sync says: how many days it imported and how many were cut
+ * at Google's row limit, which days it could not save and why, or why it
+ * failed. "No data" only when Google reported zero for every day it was asked.
+ */
 export function syncOutcome(status: number, data: SyncResponse): SyncOutcome {
   if (status === 401 && data.code === "REAUTH_REQUIRED") {
     return { tone: "reauth", text: "Your Google connection expired." };
   }
-  if (status < 200 || status >= 300) {
-    return { tone: "error", text: data.error || "Sync failed" };
+  if (status < 200 || status >= 300 || data.status === "failed") {
+    return { tone: "error", text: data.error ? `Sync failed: ${data.error}` : "Sync failed" };
   }
-  const keywords = data.keywordsInserted ?? 0;
-  const pages = data.pagesInserted ?? 0;
-  if (keywords === 0 && pages === 0) {
-    const range =
-      data.startDate && data.endDate
-        ? ` for ${formatDay(data.startDate, { year: true })} to ${formatDay(data.endDate, { year: true })}`
-        : "";
-    return { tone: "empty", text: `GSC returned no data${range}. Check the property in Site settings.` };
+  const range =
+    data.startDate && data.endDate
+      ? ` for ${formatDay(data.startDate, { year: true })} to ${formatDay(data.endDate, { year: true })}`
+      : "";
+
+  if (data.status === undefined) {
+    // A job that finished before the upgrade: the old row counts.
+    const keywords = data.keywordsInserted ?? 0;
+    const pages = data.pagesInserted ?? 0;
+    if (keywords === 0 && pages === 0) {
+      return { tone: "empty", text: `GSC returned no data${range}. Check the property in Site settings.` };
+    }
+    return { tone: "success", text: `Synced ${keywords} keywords · ${pages} pages` };
   }
-  return { tone: "success", text: `Synced ${keywords} keywords · ${pages} pages` };
+
+  if (data.status === "partial") {
+    const failed = data.daysFailed ?? 0;
+    const total = data.daysTotal ?? 0;
+    const reason = data.failureReason ? `: ${data.failureReason}` : "";
+    return {
+      tone: "partial",
+      text: `Imported ${data.daysImported ?? 0} of ${plural(total, "day")}. ${plural(failed, "day")} not saved${reason}. The next sync tries again.`,
+    };
+  }
+
+  const withTotals = data.daysWithTotals ?? 0;
+  if (withTotals > 0 && (data.daysEmpty ?? 0) >= withTotals) {
+    return {
+      tone: "empty",
+      text: `Google reported no clicks or impressions${range}. Check the property in Site settings.`,
+    };
+  }
+  return { tone: (data.daysTruncated ?? 0) > 0 ? "partial" : "success", text: importedText(data) };
 }
 
 /** The outcome of a finished sync job, in the same terms as the old synchronous response. */
@@ -55,6 +102,7 @@ export function syncJobOutcome(job: JobView): SyncOutcome {
 const TONE: Record<SyncOutcome["tone"], string> = {
   success: "text-success",
   empty: "text-muted-foreground",
+  partial: "text-warning",
   error: "text-danger",
   reauth: "text-warning",
   waiting: "text-warning",
@@ -117,7 +165,7 @@ export function SyncButton({
       }
       setOutcome(next);
 
-      if (next.tone === "success" || next.tone === "empty") router.refresh();
+      if (next.tone === "success" || next.tone === "empty" || next.tone === "partial") router.refresh();
       // Only a plain success fades; an empty result or an error stays until the next sync.
       if (next.tone === "success") setTimeout(() => setOutcome(null), 4000);
     } catch {

@@ -46,6 +46,30 @@ Notable changes per release. Releases before 0.3.3 are described on the
   Read through `GET /api/v1/sites/{siteId}/index-status` and the MCP tool
   `get_index_status`. `SCHEDULE_INDEX_STATUS_HOURS=0` turns it off.
 
+### Fixed
+
+- **Search Console numbers you can trust.** The clicks, impressions,
+  position and CTR cards, the traffic chart and the `/api/v1` and MCP
+  overview now read Google's property totals per day (dimensions `date`
+  only) from a new `GscDailyTotal` table, instead of adding up Page rows
+  that one 25,000-row request had cut short on larger sites. Page and
+  keyword detail is fetched one day at a time with pagination; a day that
+  reaches Google's 50,000 rows a day is marked truncated. Every sync leaves a
+  `GscImport` record (range, status, counts). A row that cannot be saved no
+  longer ends in "success": the sync says how many days it imported, how
+  many were truncated, or which days it could not save and why, and a day
+  is only replaced once its new rows are all in. A change is shown only when
+  the period before is fully covered; otherwise the card says "No previous
+  period yet" (or "New traffic" when that period was a verified zero), so a
+  first sync no longer shows +100%. "Today" is resolved in Pacific time,
+  Google's calendar for Search Console days, and the dashboard, chart, rank
+  history and `/api/v1` all use the same ranges, ending on the last complete
+  Google day; `/api/v1` keywords, pages and traffic add a `coverage` object.
+  Search Console requests time out after 60 seconds and stop with the job.
+  Migration `20261214000000_gsc_totals_coverage` is additive. The first sync
+  after the upgrade backfills 184 days of totals and 56 days of detail;
+  until then the cards show the old sums with a "Partial data" note.
+
 ## 0.4.0 (2026-12-08)
 
 v0.4.0: new design system, IconMCP icons, consistent page header, llms.txt

@@ -54,6 +54,9 @@ type SiteOverview = {
   metrics?: {
     current: { clicks: number; impressions: number; avgPosition: number; avgCtr: number; uniqueKeywords: number };
     deltas: { clicks: number; impressions: number; avgPosition: number; avgCtr: number };
+    /** Since crawlseo 0.4.x: whether the period before is covered well enough to compare. */
+    comparison?: "delta" | "no-previous" | "new-traffic" | "current-incomplete";
+    partial?: boolean;
   } | null;
   latestCrawl?: CrawlRow | null;
   latestVitals?: VitalsRow | null;
@@ -95,10 +98,21 @@ export function formatSiteOverview(site: SiteOverview): string {
   if (site.metrics) {
     const m = site.metrics;
     lines.push(`-- Last ${site.metricsDays ?? 28} days vs the ${site.metricsDays ?? 28} days before --`);
-    lines.push(`Clicks:      ${num(m.current.clicks)} (${m.deltas.clicks > 0 ? "+" : ""}${m.deltas.clicks}%)`);
-    lines.push(`Impressions: ${num(m.current.impressions)} (${m.deltas.impressions > 0 ? "+" : ""}${m.deltas.impressions}%)`);
-    lines.push(`Avg Position: ${pos(m.current.avgPosition)} (${m.deltas.avgPosition > 0 ? "+" : ""}${m.deltas.avgPosition.toFixed(1)} improvement)`);
-    lines.push(`Avg CTR:     ${pct(m.current.avgCtr)} (${m.deltas.avgCtr > 0 ? "+" : ""}${m.deltas.avgCtr}%)`);
+    // An older server sends no comparison: its deltas are shown as before.
+    const note =
+      m.comparison === "no-previous"
+        ? "no previous period yet"
+        : m.comparison === "new-traffic"
+          ? "new traffic"
+          : m.comparison === "current-incomplete"
+            ? "latest days not in yet"
+            : null;
+    const change = (value: string) => `(${note ?? value})`;
+    lines.push(`Clicks:      ${num(m.current.clicks)} ${change(`${m.deltas.clicks > 0 ? "+" : ""}${m.deltas.clicks}%`)}`);
+    lines.push(`Impressions: ${num(m.current.impressions)} ${change(`${m.deltas.impressions > 0 ? "+" : ""}${m.deltas.impressions}%`)}`);
+    lines.push(`Avg Position: ${pos(m.current.avgPosition)} ${change(`${m.deltas.avgPosition > 0 ? "+" : ""}${m.deltas.avgPosition.toFixed(1)} improvement`)}`);
+    lines.push(`Avg CTR:     ${pct(m.current.avgCtr)} ${change(`${m.deltas.avgCtr > 0 ? "+" : ""}${m.deltas.avgCtr}%`)}`);
+    if (m.partial) lines.push("Partial data: totals add up stored pages until the next sync imports Google's property totals.");
     lines.push(`Keywords:    ${num(m.current.uniqueKeywords)}`);
   }
 

@@ -1,6 +1,6 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { db, fetchSearchAnalytics, fetchPageAnalytics, FakeReauthError } = vi.hoisted(() => {
+const { db, runGSCSync, FakeReauthError } = vi.hoisted(() => {
   class FakeReauthError extends Error {
     constructor() {
       super("Google access expired");
@@ -10,26 +10,16 @@ const { db, fetchSearchAnalytics, fetchPageAnalytics, FakeReauthError } = vi.hoi
   return {
     db: {
       site: { findUnique: vi.fn() },
-      keyword: { upsert: vi.fn() },
-      page: { upsert: vi.fn() },
     },
-    fetchSearchAnalytics: vi.fn(),
-    fetchPageAnalytics: vi.fn(),
+    runGSCSync: vi.fn(),
     FakeReauthError,
   };
 });
 
 vi.mock("@/lib/db", () => ({ db }));
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => ({ user: { id: "user-1" } })) }));
-vi.mock("@/lib/google", async () => {
-  const { gscDate } = await import("@/lib/google/gsc-date");
-  return {
-    fetchSearchAnalytics,
-    fetchPageAnalytics,
-    gscDate,
-    ReauthRequiredError: FakeReauthError,
-  };
-});
+vi.mock("@/lib/google", () => ({ ReauthRequiredError: FakeReauthError }));
+vi.mock("@/lib/workers/gsc-sync", () => ({ runGSCSync }));
 
 const { requestSiteJob, dispatchJob } = vi.hoisted(() => ({
   requestSiteJob: vi.fn(async () => ({ job: { id: "job-1", status: "QUEUED" }, created: true })),
@@ -40,40 +30,46 @@ vi.mock("@/lib/jobs/dispatch", () => ({ dispatchJob }));
 
 import type { Job, PrismaClient } from "@prisma/client";
 import { POST } from "./route";
-import { syncGSCDataForSite } from "@/lib/workers/gsc-sync";
 import { getJobHandler, GSC_SYNC_JOB } from "@/lib/jobs/handlers";
 import { JobError } from "@/lib/jobs/types";
 
+// The sync itself (dates, pagination, writes) is tested on a real database in
+// lib/workers/gsc-sync.test.ts. Here: the route that queues it and the job
+// that runs it.
+
+const signal = new AbortController().signal;
+
 /** The sync the route queues, run the way the queue runs it. */
-function runSyncJob() {
+function runSyncJob(deadline?: number) {
   const job = { id: "job-1", siteId: "site-1", type: GSC_SYNC_JOB, attempts: 1, maxAttempts: 3 } as Job;
   return getJobHandler(GSC_SYNC_JOB)!.run({
     db: db as unknown as PrismaClient,
     job,
     workerId: "test",
-    signal: new AbortController().signal,
+    signal,
+    deadline,
   });
 }
 
-const GSC_DAY = "2026-09-14";
-const keywordRow = {
-  query: "crm for startups",
-  page: "https://quilltab.app/pricing",
-  date: GSC_DAY,
-  device: "MOBILE",
-  country: "usa",
-  clicks: 7,
-  impressions: 120,
-  ctr: 0.058,
-  position: 4.2,
-};
-const pageRow = {
-  page: "https://quilltab.app/pricing",
-  date: GSC_DAY,
-  clicks: 9,
-  impressions: 150,
-  ctr: 0.06,
-  position: 3.9,
+const syncResult = {
+  success: true,
+  status: "partial",
+  importId: "imp-1",
+  backfill: false,
+  keywordsInserted: 40,
+  pagesInserted: 90,
+  startDate: "2026-11-14",
+  endDate: "2026-12-11",
+  totalsStartDate: "2026-06-13",
+  totalsEndDate: "2026-12-11",
+  daysWithTotals: 182,
+  daysEmpty: 3,
+  daysTotal: 28,
+  daysImported: 27,
+  daysTruncated: 2,
+  daysFailed: 1,
+  rowsRejected: 5,
+  failureReason: "Search Console request failed: 500 Internal Server Error",
 };
 
 function syncRequest() {
@@ -83,54 +79,16 @@ function syncRequest() {
   });
 }
 
-function writtenDates() {
-  return {
-    keyword: db.keyword.upsert.mock.calls.map(([args]) => [
-      args.where.siteId_query_date.date.toISOString(),
-      args.create.date.toISOString(),
-    ]),
-    page: db.page.upsert.mock.calls.map(([args]) => [
-      args.where.siteId_url_date.date.toISOString(),
-      args.create.date.toISOString(),
-    ]),
-  };
-}
-
-const originalTZ = process.env.TZ;
-
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  db.site.findUnique.mockResolvedValue({ userId: "user-1", gscProperty: "sc-domain:quilltab.app" });
-  fetchSearchAnalytics.mockResolvedValue([keywordRow]);
-  fetchPageAnalytics.mockResolvedValue([pageRow]);
-});
-
-afterAll(() => {
-  process.env.TZ = originalTZ;
-});
-
-describe.each(["Europe/Madrid", "America/New_York"])("GSC sync under TZ=%s", (tz) => {
-  it("the sync job and the worker write the same date for the same GSC row", async () => {
-    process.env.TZ = tz;
-
-    await runSyncJob();
-    const fromRoute = writtenDates();
-
-    vi.clearAllMocks();
-    db.site.findUnique.mockResolvedValue({ userId: "user-1", gscProperty: "sc-domain:quilltab.app" });
-    fetchSearchAnalytics.mockResolvedValue([keywordRow]);
-    fetchPageAnalytics.mockResolvedValue([pageRow]);
-
-    const result = await syncGSCDataForSite("user-1", "site-1");
-    expect(result.success).toBe(true);
-    const fromWorker = writtenDates();
-
-    const utcMidnight = "2026-09-14T00:00:00.000Z";
-    expect(fromRoute.keyword).toEqual([[utcMidnight, utcMidnight]]);
-    expect(fromRoute.page).toEqual([[utcMidnight, utcMidnight]]);
-    expect(fromWorker).toEqual(fromRoute);
+  db.site.findUnique.mockResolvedValue({
+    id: "site-1",
+    userId: "user-1",
+    domain: "quilltab.app",
+    gscProperty: "sc-domain:quilltab.app",
+    bingSite: null,
   });
+  runGSCSync.mockResolvedValue(syncResult);
 });
 
 describe("POST /api/gsc/sync", () => {
@@ -140,7 +98,7 @@ describe("POST /api/gsc/sync", () => {
     expect(await res.json()).toEqual({ jobId: "job-1", status: "QUEUED" });
     expect(requestSiteJob).toHaveBeenCalledWith(db, { type: GSC_SYNC_JOB, siteId: "site-1", source: "manual" });
     expect(dispatchJob).toHaveBeenCalledWith(db, { id: "job-1", status: "QUEUED" });
-    expect(fetchSearchAnalytics).not.toHaveBeenCalled();
+    expect(runGSCSync).not.toHaveBeenCalled();
   });
 
   it("says so when a sync is already queued or running", async () => {
@@ -166,17 +124,35 @@ describe("POST /api/gsc/sync", () => {
 });
 
 describe("gsc-sync job", () => {
-  it("keeps the old response shape as its result", async () => {
+  it("passes the job's signal and deadline to the sync", async () => {
+    await runSyncJob(123_456);
+    expect(runGSCSync).toHaveBeenCalledWith("user-1", "site-1", "sc-domain:quilltab.app", { db, signal, deadline: 123_456 });
+  });
+
+  it("keeps the old result fields and adds the import's status and day counts", async () => {
     expect(await runSyncJob()).toEqual({
-      keywordsInserted: 1,
-      pagesInserted: 1,
-      startDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-      endDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      keywordsInserted: 40,
+      pagesInserted: 90,
+      startDate: "2026-11-14",
+      endDate: "2026-12-11",
+      status: "partial",
+      importId: "imp-1",
+      backfill: false,
+      totalsStartDate: "2026-06-13",
+      totalsEndDate: "2026-12-11",
+      daysWithTotals: 182,
+      daysEmpty: 3,
+      daysTotal: 28,
+      daysImported: 27,
+      daysTruncated: 2,
+      daysFailed: 1,
+      rowsRejected: 5,
+      failureReason: "Search Console request failed: 500 Internal Server Error",
     });
   });
 
   it("fails an expired Google token permanently with REAUTH_REQUIRED", async () => {
-    fetchSearchAnalytics.mockRejectedValue(new FakeReauthError());
+    runGSCSync.mockRejectedValue(new FakeReauthError());
 
     const err = await runSyncJob().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(JobError);
@@ -184,9 +160,10 @@ describe("gsc-sync job", () => {
     expect(getJobHandler(GSC_SYNC_JOB)!.isPermanent(err)).toBe(true);
   });
 
-  it("lets a network error retry", async () => {
-    fetchSearchAnalytics.mockRejectedValue(new Error("socket hang up"));
+  it("lets a failed totals request or write retry", async () => {
+    runGSCSync.mockRejectedValue(new Error("Search Console quota exhausted: 429"));
     const err = await runSyncJob().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
     expect(getJobHandler(GSC_SYNC_JOB)!.isPermanent(err)).toBe(false);
   });
 

@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { dayLabel, gscDate, gscRange } from "@/lib/google/gsc-date";
 
 export async function GET(
   req: Request,
@@ -22,7 +23,8 @@ export async function GET(
 
     const url = new URL(req.url);
     const query = url.searchParams.get("query");
-    const days = parseInt(url.searchParams.get("days") || "90", 10);
+    const requested = parseInt(url.searchParams.get("days") || "90", 10);
+    const days = Number.isFinite(requested) ? Math.min(Math.max(requested, 1), 490) : 90;
 
     if (!query) {
       return Response.json(
@@ -31,9 +33,10 @@ export async function GET(
       );
     }
 
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - days);
-    startDate.setHours(0, 0, 0, 0);
+    // The shared GSC calendar (Pacific days, stored as UTC midnight), as on
+    // the dashboard. No upper bound: a rank snapshot can be newer than the
+    // last complete Google day.
+    const startDate = gscDate(gscRange(days).start);
 
     // Fetch from both Keyword table and RankSnapshot in parallel
     const [keywordRows, snapshots] = await Promise.all([
@@ -75,7 +78,7 @@ export async function GET(
 
     // Aggregate keyword rows by date (may have multiple per date for different devices/countries)
     for (const row of keywordRows) {
-      const dateStr = row.date.toISOString().split("T")[0];
+      const dateStr = dayLabel(row.date);
       const existing = byDate.get(dateStr);
       if (existing) {
         existing.clicks += row.clicks;
@@ -97,7 +100,7 @@ export async function GET(
 
     // Overlay RankSnapshot data (takes precedence)
     for (const snap of snapshots) {
-      const dateStr = snap.date.toISOString().split("T")[0];
+      const dateStr = dayLabel(snap.date);
       byDate.set(dateStr, {
         date: dateStr,
         position: snap.position,

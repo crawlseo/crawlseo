@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCrawlIssues, formatIndexStatus, formatUrlInspection } from "./formatters";
+import { formatCrawlIssues, formatIndexStatus, formatSiteOverview, formatUrlInspection } from "./formatters";
 
 const crawl = {
   id: "c1",
@@ -142,5 +142,32 @@ describe("formatIndexStatus", () => {
   it("explains an empty store, and an empty state filter", () => {
     expect(formatIndexStatus({ counts: { indexed: 0, notIndexed: 0, unknown: 0 }, lastInspectedAt: null, rows: [], changes: [] })).toMatch(/^No index status stored for this site yet/);
     expect(formatIndexStatus({ ...status, rows: [] })).toContain("No URLs in this state.");
+  });
+});
+
+describe("formatSiteOverview comparison", () => {
+  const metrics = {
+    current: { clicks: 1200, impressions: 40_000, avgPosition: 8.2, avgCtr: 0.03, uniqueKeywords: 10 },
+    deltas: { clicks: 0, impressions: 0, avgPosition: 0, avgCtr: 0 },
+  };
+  const site = { id: "s1", domain: "a.example" };
+
+  it("says there is no previous period instead of 0% after a first sync", () => {
+    const out = formatSiteOverview({ ...site, metrics: { ...metrics, comparison: "no-previous" } });
+    expect(out).toContain("Clicks:      1,200 (no previous period yet)");
+    expect(out).not.toContain("(0%)");
+  });
+
+  it("says new traffic when the period before was a verified zero", () => {
+    expect(formatSiteOverview({ ...site, metrics: { ...metrics, comparison: "new-traffic" } })).toContain("(new traffic)");
+  });
+
+  it("keeps the deltas of a server that sends no comparison", () => {
+    const out = formatSiteOverview({ ...site, metrics: { ...metrics, deltas: { clicks: 12.5, impressions: 0, avgPosition: 1, avgCtr: 0 } } });
+    expect(out).toContain("Clicks:      1,200 (+12.5%)");
+  });
+
+  it("marks summed page totals as partial", () => {
+    expect(formatSiteOverview({ ...site, metrics: { ...metrics, comparison: "delta", partial: true } })).toContain("Partial data");
   });
 });

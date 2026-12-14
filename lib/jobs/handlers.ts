@@ -163,18 +163,32 @@ const gscSyncHandler: JobHandler = {
   // Every GSC sync (scheduled, manual, on site connect) is followed by the
   // generative AI sync, a job of its own so a failure there leaves this one done.
   followUps: () => [ALERTS_EVALUATE_JOB, GSC_AI_SYNC_JOB],
-  async run({ db, job }) {
+  async run({ db, job, signal, deadline }) {
     const site = await siteOf(db, job);
     if (!site.gscProperty) {
       throw new JobError("Site does not have GSC property connected", { code: "NOT_CONNECTED", permanent: true });
     }
     try {
-      const result = await runGSCSync(site.userId, site.id, site.gscProperty);
+      // Throws when the totals cannot be fetched or saved; days of detail that fail end it "partial" with counts.
+      const result = await runGSCSync(site.userId, site.id, site.gscProperty, { db, signal, deadline });
       return {
         keywordsInserted: result.keywordsInserted,
         pagesInserted: result.pagesInserted,
         startDate: result.startDate,
         endDate: result.endDate,
+        status: result.status,
+        importId: result.importId ?? null,
+        backfill: result.backfill,
+        totalsStartDate: result.totalsStartDate,
+        totalsEndDate: result.totalsEndDate,
+        daysWithTotals: result.daysWithTotals,
+        daysEmpty: result.daysEmpty,
+        daysTotal: result.daysTotal,
+        daysImported: result.daysImported,
+        daysTruncated: result.daysTruncated,
+        daysFailed: result.daysFailed,
+        rowsRejected: result.rowsRejected,
+        ...(result.failureReason && { failureReason: result.failureReason }),
       };
     } catch (err) {
       if (err instanceof ReauthRequiredError) {

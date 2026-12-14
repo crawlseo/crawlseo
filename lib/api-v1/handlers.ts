@@ -4,12 +4,12 @@ import { getVisibleIssues, listVisibleIssues } from "@/lib/crawler/issue-filter"
 import { NOINDEX_PAGE } from "@/lib/crawler/page-stats";
 import { getNoindexWarning } from "@/lib/crawler/noindex-warning";
 import { INTERRUPTED_MESSAGE, staleCrawlWhere } from "@/lib/crawler/lifecycle";
-import { getDailyTraffic, getSitePeriodMetrics, getTopKeywords, getTopPages } from "@/lib/seo-metrics";
+import { getDailyTraffic, getPeriodCoverage, getSitePeriodMetrics, getTopKeywords, getTopPages } from "@/lib/seo-metrics";
 import { getAllOpportunities } from "@/lib/seo-opportunities";
 import { gscDate } from "@/lib/google/gsc-date";
 import { ReauthRequiredError } from "@/lib/google/google-auth";
 import { inspectUrl, propertyCovers, UrlInspectionError } from "@/lib/google/url-inspection-client";
-import { ApiError, enumParam, intParam, periodParam } from "./params";
+import { ApiError, enumParam, gscPeriodParam, intParam, periodParam } from "./params";
 
 /*
  * The read endpoints of /api/v1. Each one takes the user the key belongs to
@@ -96,21 +96,32 @@ export async function siteOverview(site: Site) {
   };
 }
 
+/*
+ * Search Console periods: `days` ends on the last complete Google day
+ * (Pacific time), the same days the dashboard shows; explicit dates are kept.
+ * `coverage` says which of the period's days the stored data covers (a day
+ * Google verified as empty counts as covered) and how many were truncated at
+ * Google's row limit.
+ */
+
 export async function keywords(site: Site, params: URLSearchParams) {
-  const { period, startDate, endDate } = periodParam(params, 28);
+  const { period, startDate, endDate } = gscPeriodParam(params, 28);
   const limit = intParam(params, "limit", 50, 1, 1000);
-  return { site, startDate, endDate, keywords: await getTopKeywords(site.id, period, limit) };
+  const [rows, coverage] = await Promise.all([getTopKeywords(site.id, period, limit), getPeriodCoverage(site.id, period)]);
+  return { site, startDate, endDate, coverage, keywords: rows };
 }
 
 export async function pages(site: Site, params: URLSearchParams) {
-  const { period, startDate, endDate } = periodParam(params, 28);
+  const { period, startDate, endDate } = gscPeriodParam(params, 28);
   const limit = intParam(params, "limit", 50, 1, 1000);
-  return { site, startDate, endDate, pages: await getTopPages(site.id, period, limit) };
+  const [rows, coverage] = await Promise.all([getTopPages(site.id, period, limit), getPeriodCoverage(site.id, period)]);
+  return { site, startDate, endDate, coverage, pages: rows };
 }
 
 export async function traffic(site: Site, params: URLSearchParams) {
-  const { period, startDate, endDate } = periodParam(params, 90);
-  return { site, startDate, endDate, days: await getDailyTraffic(site.id, period) };
+  const { period, startDate, endDate } = gscPeriodParam(params, 90);
+  const [days, coverage] = await Promise.all([getDailyTraffic(site.id, period), getPeriodCoverage(site.id, period)]);
+  return { site, startDate, endDate, coverage, days };
 }
 
 export async function crawls(site: Site, params: URLSearchParams) {
@@ -269,7 +280,7 @@ export async function bingPages(site: Site, params: URLSearchParams) {
  * totals.
  */
 export async function savedKeywords(site: Site, params: URLSearchParams) {
-  const { period, startDate, endDate } = periodParam(params, 28);
+  const { period, startDate, endDate } = gscPeriodParam(params, 28);
   const saved = await db.savedKeyword.findMany({
     where: { siteId: site.id },
     orderBy: { createdAt: "desc" },
