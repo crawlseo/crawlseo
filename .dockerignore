@@ -6,8 +6,6 @@ PLAN.md
 node_modules
 npm-debug.log
 .next
-.env.local
-.env
 .DS_Store
 .vscode
 .idea
@@ -16,3 +14,33 @@ dist
 build
 *.log
 packages/mcp/dist
+
+# Secrets never go into the build context: every .env file (.env,
+# .env.local, .env.production, .env.*.local and the rest) at any depth,
+# except the example. Patterns without **/ match only at the root.
+**/.env*
+!.env.example
+!**/.env.example
+
+# Local credentials and tool state.
+**/.vercel
+**/.claude
+**/.aws
+**/.azure
+**/.gcloud
+**/.config
+**/.ssh
+**/.gnupg
+**/.docker
+**/.kube
+**/.netrc
+**/.npmrc
+**/.pypirc
+**/.secrets
+**/secrets
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/service-account*.json
+**/credentials*.json

@@ -12,13 +12,15 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const session = await auth();
-
-  if (!session) {
+  // A session without a user id is no session: Prisma drops a filter whose
+  // value is undefined, so the query below would list every site on the server.
+  const userId = session?.user?.id;
+  if (!session || !userId) {
     redirect("/login");
   }
 
   const sites = await db.site.findMany({
-    where: { userId: session.user?.id },
+    where: { userId },
     select: { id: true, domain: true },
     orderBy: { domain: "asc" },
   });

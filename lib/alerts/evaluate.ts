@@ -1,8 +1,18 @@
 import { db } from "@/lib/db";
-import { getSitePeriodMetrics } from "@/lib/seo-metrics";
-import { getContentDecay } from "@/lib/seo-opportunities";
+import { getSitePeriodMetrics, type PeriodMetrics } from "@/lib/seo-metrics";
 import { getNoindexWarning } from "@/lib/crawler/noindex-warning";
 import type { AlertType, Prisma } from "@prisma/client";
+
+/**
+ * A drop needs at least this many clicks in the PREVIOUS period: 4 to 0 is
+ * noise, 100 to 0 is the outage the alert exists for.
+ */
+export const TRAFFIC_DROP_MIN_PREVIOUS_CLICKS = 5;
+
+/** A period with no clicks and no impressions has no data: nothing to compare against. */
+export function hasBaseline(previous: Pick<PeriodMetrics, "clicks" | "impressions">): boolean {
+  return previous.clicks > 0 || previous.impressions > 0;
+}
 
 export type AlertFire = {
   alertId: string;
@@ -43,9 +53,13 @@ export async function evaluateAlertsForUser(
 
     try {
       if (alert.type === "TRAFFIC_DROP") {
-        const { deltas, current } = await getSitePeriodMetrics(alert.siteId, 7);
+        const { deltas, previous } = await getSitePeriodMetrics(alert.siteId, 7);
         const threshold = config.thresholdPct ?? -20;
-        if (deltas.clicks <= threshold && current.clicks >= 5) {
+        if (
+          hasBaseline(previous) &&
+          previous.clicks >= TRAFFIC_DROP_MIN_PREVIOUS_CLICKS &&
+          deltas.clicks <= threshold
+        ) {
           fires.push({
             alertId: alert.id,
             type: alert.type,
@@ -57,10 +71,12 @@ export async function evaluateAlertsForUser(
       }
 
       if (alert.type === "POSITION_CHANGE") {
-        const { deltas } = await getSitePeriodMetrics(alert.siteId, 28);
-        // avgPosition delta: positive = improved; fire when worsened (negative)
+        const { deltas, previous, current } = await getSitePeriodMetrics(alert.siteId, 28);
+        // avgPosition delta: positive = improved; fire when worsened (negative).
+        // Without data in both periods there is no position to compare: an
+        // empty period averages to 0, which reads as a fall of the whole position.
         const threshold = config.thresholdPositions ?? -2;
-        if (deltas.avgPosition <= threshold) {
+        if (hasBaseline(previous) && hasBaseline(current) && deltas.avgPosition <= threshold) {
           fires.push({
             alertId: alert.id,
             type: alert.type,
@@ -124,14 +140,6 @@ export async function evaluateAlertsForUser(
           });
         }
       }
-
-      // Bonus: content decay as traffic signal
-      if (alert.type === "TRAFFIC_DROP") {
-        const decay = await getContentDecay(alert.siteId, 3);
-        if (decay[0] && decay[0].changePct < -40) {
-          // already may have fired; skip duplicate style
-        }
-      }
     } catch (err) {
       console.error(`Alert ${alert.id} failed:`, err);
     }
@@ -165,14 +173,24 @@ const DEFAULT_ALERTS: { type: AlertType; config: Prisma.InputJsonValue }[] = [
  * site, and a type added in a later release for an existing one. An alert
  * the user turned off stays off. With `newTypesOnly`, a site without any
  * alert gets none.
+ *
+ * Called when a site is added and before each evaluation, never while a page
+ * renders. The read and the insert run in one transaction that holds a lock
+ * per site, so two calls at once (a sync and a crawl finishing together) add
+ * each type once.
  */
 export async function ensureDefaultAlerts(userId: string, siteId: string, opts: { newTypesOnly?: boolean } = {}) {
-  const existing = await db.alert.findMany({ where: { userId, siteId }, select: { type: true } });
-  if (opts.newTypesOnly && existing.length === 0) return;
-  const have = new Set(existing.map((a) => a.type));
-  const missing = DEFAULT_ALERTS.filter((a) => !have.has(a.type));
-  if (missing.length === 0) return;
-  await db.alert.createMany({
-    data: missing.map((a) => ({ userId, siteId, type: a.type, channel: "EMAIL" as const, config: a.config })),
+  await db.$transaction(async (tx) => {
+    // Held until the transaction ends; a second caller for the site waits here
+    // and then sees the rows the first one added.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`default-alerts:${siteId}`}))`;
+    const existing = await tx.alert.findMany({ where: { userId, siteId }, select: { type: true } });
+    if (opts.newTypesOnly && existing.length === 0) return;
+    const have = new Set(existing.map((a) => a.type));
+    const missing = DEFAULT_ALERTS.filter((a) => !have.has(a.type));
+    if (missing.length === 0) return;
+    await tx.alert.createMany({
+      data: missing.map((a) => ({ userId, siteId, type: a.type, channel: "EMAIL" as const, config: a.config })),
+    });
   });
 }
