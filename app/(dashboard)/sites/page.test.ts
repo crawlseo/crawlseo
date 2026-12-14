@@ -8,18 +8,21 @@ vi.mock("@/lib/period-server", () => ({ getPeriod: async () => 28 }));
 // a sync can legitimately store pages and zero keywords. The All sites home
 // (once the portfolio dashboard) used to treat "no keywords" as "no sync yet": the onboarding
 // checklist kept demanding a first sync and the site card hid its metrics
-// behind "Waiting for first GSC sync…" — even though the Page model (the
+// behind "Waiting for first GSC sync…", even though the Page model (the
 // source for those metrics, see lib/seo-metrics.ts) already has data.
 
 const counts = vi.hoisted(() => ({ keywords: 0, pages: 0, crawls: 0 }));
 const siteRows = vi.hoisted(() => ({ empty: false }));
 
-vi.mock("@/lib/auth", () => ({ auth: async () => ({ user: { id: "user-1" } }) }));
+const auth = vi.hoisted(() => vi.fn(async (): Promise<unknown> => ({ user: { id: "user-1" } })));
+const findMany = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth", () => ({ auth }));
 vi.mock("@/lib/db", () => ({
   db: {
     site: {
-      findMany: async () =>
-        siteRows.empty
+      findMany: async (...args: unknown[]) => {
+        findMany(...args);
+        return siteRows.empty
           ? []
           : [
               {
@@ -29,7 +32,8 @@ vi.mock("@/lib/db", () => ({
                 createdAt: new Date("2026-03-01T00:00:00Z"),
                 _count: counts,
               },
-            ],
+            ];
+      },
     },
   },
 }));
@@ -45,7 +49,10 @@ vi.mock("@/lib/seo-metrics", async (importOriginal) => {
   };
 });
 vi.mock("next/navigation", () => ({
-  redirect: vi.fn(),
+  // Like Next's redirect, this one ends the render.
+  redirect: vi.fn((to: string) => {
+    throw new Error(`redirect:${to}`);
+  }),
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/",
 }));
@@ -116,4 +123,23 @@ describe("All sites keyword-vs-page gates", () => {
     expect(html).not.toContain("Waiting for first GSC sync");
     expect(html).not.toContain("Sync GSC data");
   });
+});
+
+describe("All sites scoping", () => {
+  it("lists only the signed-in user's sites", async () => {
+    findMany.mockClear();
+    await render({ keywords: 0, pages: 0, crawls: 0 });
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: "user-1" } }));
+  });
+
+  // Prisma drops a filter whose value is undefined, so a query with session?.user?.id would list every site.
+  it.each([null, {}, { user: null }, { user: {} }, { user: { id: "" } }, { user: { email: "a@b.example" } }])(
+    "sends session %j to login and runs no query",
+    async (session) => {
+      findMany.mockClear();
+      auth.mockResolvedValueOnce(session);
+      await expect(AllSitesPage()).rejects.toThrow("redirect:/login");
+      expect(findMany).not.toHaveBeenCalled();
+    }
+  );
 });
