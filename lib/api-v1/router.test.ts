@@ -14,6 +14,9 @@ import { createAccessKey } from "@/lib/access-keys";
 import { daysAgo, seedApiFixtures, snapshotUserData, type Fixtures } from "@/lib/testing/api-fixtures";
 import { createTestDb, type TestDb } from "@/lib/testing/pglite";
 import { handleApiV1 } from "./router";
+import { getDateRange } from "@/lib/date-utils";
+import { getDailyTraffic } from "@/lib/seo-metrics";
+import { lastCompleteGscDay } from "@/lib/google/gsc-date";
 
 let t: TestDb;
 let db: PrismaClient;
@@ -217,9 +220,45 @@ describe("endpoints", () => {
     expect((await get("/sites/site-a/vitals?device=WATCH")).status).toBe(400);
   });
 
-  it("days=N is the last N days, today included", async () => {
-    const r = (await body(await get("/sites/site-a/traffic?days=7"))) as unknown as { startDate: string; endDate: string };
-    expect((Date.parse(r.endDate) - Date.parse(r.startDate)) / 86_400_000 + 1).toBe(7);
+  it("Search Console days=N is the last N days ending on the last complete Google day, the dashboard's days", async () => {
+    for (const [path, days] of [
+      ["/sites/site-a/traffic?days=7", 7],
+      ["/sites/site-a/traffic", 90],
+      ["/sites/site-a/keywords", 28],
+      ["/sites/site-a/pages?days=28", 28],
+      ["/sites/site-a/saved-keywords?days=90", 90],
+    ] as const) {
+      const r = (await body(await get(path))) as unknown as { startDate: string; endDate: string };
+      // The same function the Overview, the chart and the Keywords page use.
+      expect({ start: r.startDate, end: r.endDate }, path).toEqual(getDateRange(days));
+      expect(r.endDate, path).toBe(lastCompleteGscDay());
+      expect((Date.parse(r.endDate) - Date.parse(r.startDate)) / 86_400_000 + 1, path).toBe(days);
+    }
+  });
+
+  it("returns the coverage of the period with Search Console rows", async () => {
+    const r = (await body(await get("/sites/site-a/traffic?days=7"))) as unknown as {
+      startDate: string;
+      coverage: { startDate: string; days: number; coveredDays: number; source: string };
+    };
+    // site-a has no property totals yet: coverage comes from its Page rows.
+    expect(r.coverage).toMatchObject({ startDate: r.startDate, days: 7, source: "pages" });
+    expect(r.coverage.coveredDays).toBeGreaterThan(0);
+    // The same rows the dashboard's chart reads for the same range.
+    expect((r as unknown as { days: unknown }).days).toEqual(await getDailyTraffic("site-a", 7));
+  });
+
+  it("keeps explicit Search Console dates as given", async () => {
+    const r = (await body(await get("/sites/site-a/traffic?startDate=2026-01-01&endDate=2026-01-31"))) as unknown as {
+      startDate: string;
+      endDate: string;
+      coverage: { days: number };
+    };
+    expect(r).toMatchObject({ startDate: "2026-01-01", endDate: "2026-01-31", coverage: { days: 31 } });
+  });
+
+  it("Bing keeps its own calendar: days=N ends today in UTC", async () => {
+    const r = (await body(await get("/sites/site-a/bing/traffic?days=7"))) as unknown as { startDate: string; endDate: string };
     expect(r.endDate).toBe(new Date().toISOString().slice(0, 10));
   });
 

@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { calculatePercentChange, getDateRange } from "@/lib/date-utils";
+import { dayLabel, daysInRange, gscDate, gscDayEnd, previousRange } from "@/lib/google/gsc-date";
 
 export type PeriodMetrics = {
   clicks: number;
@@ -34,22 +35,13 @@ export type DailyTraffic = {
 /** A period: the last N days, or the days from startDate to endDate (YYYY-MM-DD, both included). */
 export type Period = number | { startDate: string; endDate: string };
 
-function parseRange(period: Period) {
-  const { start, end } =
-    typeof period === "number" ? getDateRange(period) : { start: period.startDate, end: period.endDate };
-  return {
-    start: new Date(`${start}T00:00:00.000Z`),
-    end: new Date(`${end}T23:59:59.999Z`),
-  };
+function rangeLabels(period: Period): { start: string; end: string } {
+  return typeof period === "number" ? getDateRange(period) : { start: period.startDate, end: period.endDate };
 }
 
-function previousRange(days: number) {
-  const current = parseRange(days);
-  const start = new Date(current.start);
-  start.setUTCDate(start.getUTCDate() - days);
-  const end = new Date(current.start);
-  end.setUTCMilliseconds(end.getUTCMilliseconds() - 1);
-  return { start, end };
+function parseRange(period: Period) {
+  const { start, end } = rangeLabels(period);
+  return { start: gscDate(start), end: gscDayEnd(end) };
 }
 
 /** Impression-weighted average position */
@@ -64,8 +56,9 @@ function weightedPosition(
     weight += w;
   }
   if (weight === 0) {
-    if (rows.length === 0) return 0;
-    return rows.reduce((s, r) => s + r.position, 0) / rows.length;
+    const ranked = rows.filter((r) => r.position > 0);
+    if (ranked.length === 0) return 0;
+    return ranked.reduce((s, r) => s + r.position, 0) / ranked.length;
   }
   return weighted / weight;
 }
@@ -85,10 +78,127 @@ function aggregatePeriod(
   };
 }
 
-export async function getSitePeriodMetrics(
+/**
+ * Which days of a period the stored data covers. A covered day has a
+ * GscDailyTotal row: Google's figures, or a day Google verified as empty
+ * (zero impressions). A missing day has no row. A truncated day's page or
+ * keyword detail hit Google's 50,000 rows a day; its totals are still whole.
+ */
+export type PeriodCoverage = {
+  startDate: string;
+  endDate: string;
+  days: number;
+  coveredDays: number;
+  emptyDays: number;
+  missingDays: number;
+  truncatedDays: number;
+  /** Every day of the period is covered. */
+  complete: boolean;
+};
+
+/**
+ * How the cards compare the two periods:
+ * - delta: both periods are fully covered, the change is real;
+ * - no-previous: the period before is not fully covered (a first sync);
+ * - new-traffic: the period before is a verified zero and traffic appeared;
+ * - current-incomplete: the latest days are not in yet.
+ * Deltas are 0 unless it is "delta", so nothing reads a first sync as +100%.
+ */
+export type Comparison = "delta" | "no-previous" | "new-traffic" | "current-incomplete";
+
+/** Where the totals came from: the property totals table, or (before the first sync that fills it) summed Page rows. */
+export type TotalsSource = "totals" | "pages";
+
+type SumRow = { date: Date; clicks: number; impressions: number; position: number; pagesTruncated?: boolean; keywordsTruncated?: boolean };
+
+type TotalRow = { date: Date; clicks: number; impressions: number; position: number; pagesTruncated: boolean; keywordsTruncated: boolean };
+
+function coverageOf(
+  range: { start: string; end: string },
+  rows: { date: Date; impressions: number; truncated?: boolean }[]
+): PeriodCoverage {
+  const days = daysInRange(range.start, range.end);
+  const seen = new Map<string, { impressions: number; truncated: boolean }>();
+  for (const r of rows) {
+    const day = dayLabel(r.date);
+    const prev = seen.get(day);
+    seen.set(day, {
+      impressions: (prev?.impressions ?? 0) + r.impressions,
+      truncated: (prev?.truncated ?? false) || Boolean(r.truncated),
+    });
+  }
+  const coveredDays = seen.size;
+  const values = [...seen.values()];
+  return {
+    startDate: range.start,
+    endDate: range.end,
+    days,
+    coveredDays,
+    emptyDays: values.filter((v) => v.impressions === 0).length,
+    missingDays: days - coveredDays,
+    truncatedDays: values.filter((v) => v.truncated).length,
+    complete: coveredDays >= days,
+  };
+}
+
+async function hasTotals(siteId: string): Promise<boolean> {
+  return (await db.gscDailyTotal.findFirst({ where: { siteId }, select: { id: true } })) !== null;
+}
+
+async function readTotals(siteId: string, range: { start: string; end: string }): Promise<TotalRow[]> {
+  return db.gscDailyTotal.findMany({
+    where: { siteId, date: { gte: gscDate(range.start), lte: gscDayEnd(range.end) } },
+    select: { date: true, clicks: true, impressions: true, position: true, pagesTruncated: true, keywordsTruncated: true },
+    orderBy: { date: "asc" },
+  });
+}
+
+/** The coverage of a period, from the totals table (or from Page rows before it is filled). */
+export async function getPeriodCoverage(
   siteId: string,
-  days = 28
-): Promise<{
+  period: Period
+): Promise<PeriodCoverage & { source: TotalsSource }> {
+  const range = rangeLabels(period);
+  if (await hasTotals(siteId)) {
+    const rows = await readTotals(siteId, range);
+    return {
+      ...coverageOf(range, rows.map((r) => ({ ...r, truncated: r.pagesTruncated || r.keywordsTruncated }))),
+      source: "totals",
+    };
+  }
+  const rows = await db.page.findMany({
+    where: { siteId, date: { gte: gscDate(range.start), lte: gscDayEnd(range.end) } },
+    select: { date: true, impressions: true },
+  });
+  return { ...coverageOf(range, rows), source: "pages" };
+}
+
+function uniqueKeywordCount(siteId: string, range: { start: string; end: string }): Promise<number> {
+  return db.keyword
+    .groupBy({
+      by: ["query"],
+      where: { siteId, date: { gte: gscDate(range.start), lte: gscDayEnd(range.end) } },
+    })
+    .then((rows) => rows.length);
+}
+
+function comparisonOf(
+  source: TotalsSource,
+  current: PeriodMetrics,
+  previous: PeriodMetrics,
+  coverage: { current: PeriodCoverage; previous: PeriodCoverage }
+): Comparison {
+  if (!coverage.previous.complete) return "no-previous";
+  // Summed Page rows cannot tell a verified zero from a day never synced, so they compare as before.
+  if (source === "pages") return "delta";
+  if (previous.impressions === 0 && previous.clicks === 0 && (current.clicks > 0 || current.impressions > 0)) {
+    return "new-traffic";
+  }
+  if (!coverage.current.complete) return "current-incomplete";
+  return "delta";
+}
+
+export type SitePeriodMetrics = {
   current: PeriodMetrics;
   previous: PeriodMetrics;
   deltas: {
@@ -97,70 +207,75 @@ export async function getSitePeriodMetrics(
     avgPosition: number;
     avgCtr: number;
   };
-}> {
-  const currentRange = parseRange(days);
-  const prevRange = previousRange(days);
+  /** Added in OSS-R2: where the totals came from, and how the periods compare. */
+  source: TotalsSource;
+  /** True while the totals are summed Page rows, which can undercount. */
+  partial: boolean;
+  coverage: { current: PeriodCoverage; previous: PeriodCoverage };
+  comparison: Comparison;
+};
 
-  // Site-wide traffic totals come from the Page model (GSC page-level data),
-  // NOT Keyword. Google suppresses query text for low-volume searches
-  // ("anonymized queries"), so those searches never appear as Keyword rows.
-  // Page rows have no query dimension and include ALL traffic.
-  // Measured gap on real data: Keyword undercounts clicks by ~95% and
-  // impressions by ~63% vs Page.
-  const [currentPages, previousPages, currentKwCount, previousKwCount] =
-    await Promise.all([
-      db.page.findMany({
-        where: {
-          siteId,
-          date: { gte: currentRange.start, lte: currentRange.end },
-        },
-        select: { clicks: true, impressions: true, position: true },
-      }),
-      db.page.findMany({
-        where: {
-          siteId,
-          date: { gte: prevRange.start, lte: prevRange.end },
-        },
-        select: { clicks: true, impressions: true, position: true },
-      }),
-      // Unique keyword count still comes from Keyword — it's genuinely query-level.
-      db.keyword
-        .groupBy({
-          by: ["query"],
-          where: {
-            siteId,
-            date: { gte: currentRange.start, lte: currentRange.end },
-          },
-        })
-        .then((rows) => rows.length),
-      db.keyword
-        .groupBy({
-          by: ["query"],
-          where: {
-            siteId,
-            date: { gte: prevRange.start, lte: prevRange.end },
-          },
-        })
-        .then((rows) => rows.length),
-    ]);
+/**
+ * Site totals for the last `days` days and the same number of days before.
+ *
+ * Totals come from GscDailyTotal: Google's property totals per day, which no
+ * row limit and no anonymised query cuts short. Until the first sync after
+ * the upgrade fills that table, they are the old sum of Page rows, marked
+ * partial (Page rows are capped per request, so the sum can undercount).
+ */
+export async function getSitePeriodMetrics(siteId: string, days = 28): Promise<SitePeriodMetrics> {
+  const currentRange = getDateRange(days);
+  const prevRange = previousRange(currentRange);
+  const source: TotalsSource = (await hasTotals(siteId)) ? "totals" : "pages";
 
-  const current = aggregatePeriod(currentPages, currentKwCount);
-  const previous = aggregatePeriod(previousPages, previousKwCount);
+  const read = (range: { start: string; end: string }): Promise<SumRow[]> =>
+    source === "totals" ? readTotals(siteId, range) : readPageSums(siteId, range);
+  const [currentRows, previousRows, currentKwCount, previousKwCount] = await Promise.all([
+    read(currentRange),
+    read(prevRange),
+    // Unique keyword count still comes from Keyword: it is genuinely query-level.
+    uniqueKeywordCount(siteId, currentRange),
+    uniqueKeywordCount(siteId, prevRange),
+  ]);
+
+  const current = aggregatePeriod(currentRows, currentKwCount);
+  const previous = aggregatePeriod(previousRows, previousKwCount);
+  const truncated = (r: SumRow) => Boolean(r.pagesTruncated || r.keywordsTruncated);
+  const coverage = {
+    current: coverageOf(currentRange, currentRows.map((r) => ({ ...r, truncated: truncated(r) }))),
+    previous: coverageOf(prevRange, previousRows.map((r) => ({ ...r, truncated: truncated(r) }))),
+  };
+  const comparison = comparisonOf(source, current, previous, coverage);
+  const comparable = comparison === "delta";
 
   return {
     current,
     previous,
-    deltas: {
-      clicks: calculatePercentChange(current.clicks, previous.clicks),
-      impressions: calculatePercentChange(
-        current.impressions,
-        previous.impressions
-      ),
-      // Positive delta = improved (lower position is better)
-      avgPosition: previous.avgPosition - current.avgPosition,
-      avgCtr: calculatePercentChange(current.avgCtr, previous.avgCtr),
-    },
+    deltas: comparable
+      ? {
+          clicks: calculatePercentChange(current.clicks, previous.clicks),
+          impressions: calculatePercentChange(current.impressions, previous.impressions),
+          // Positive delta = improved (lower position is better)
+          avgPosition: previous.avgPosition > 0 && current.avgPosition > 0 ? previous.avgPosition - current.avgPosition : 0,
+          avgCtr: calculatePercentChange(current.avgCtr, previous.avgCtr),
+        }
+      : { clicks: 0, impressions: 0, avgPosition: 0, avgCtr: 0 },
+    source,
+    partial: source === "pages",
+    coverage,
+    comparison,
   };
+}
+
+/**
+ * The old site totals: Page rows (GSC page-level data, no query dimension, so
+ * anonymised queries are in). Used only until GscDailyTotal has rows.
+ */
+function readPageSums(siteId: string, range: { start: string; end: string }) {
+  return db.page.findMany({
+    where: { siteId, date: { gte: gscDate(range.start), lte: gscDayEnd(range.end) } },
+    select: { date: true, clicks: true, impressions: true, position: true },
+  });
 }
 
 /**
@@ -275,14 +390,21 @@ export async function getTopPages(
     .slice(0, limit);
 }
 
+/**
+ * Clicks and impressions per day. From the totals table when it has rows (a
+ * day Google verified as empty comes back as zeros; a missing day is left
+ * out), otherwise the old sum of Page rows, or Keyword rows without those.
+ */
 export async function getDailyTraffic(
   siteId: string,
   period: Period = 90
 ): Promise<DailyTraffic[]> {
-  const range = parseRange(period);
+  if (await hasTotals(siteId)) {
+    const rows = await readTotals(siteId, rangeLabels(period));
+    return rows.map((r) => ({ date: dayLabel(r.date), clicks: r.clicks, impressions: r.impressions }));
+  }
 
-  // Prefer page-level rows when present (cleaner site totals);
-  // fall back to keyword rows.
+  const range = parseRange(period);
   const pages = await db.page.findMany({
     where: {
       siteId,
@@ -307,7 +429,7 @@ export async function getDailyTraffic(
   const aggregated = new Map<string, { clicks: number; impressions: number }>();
 
   for (const row of source) {
-    const dateStr = row.date.toISOString().slice(0, 10);
+    const dateStr = dayLabel(row.date);
     const current = aggregated.get(dateStr) ?? { clicks: 0, impressions: 0 };
     current.clicks += row.clicks;
     current.impressions += row.impressions;

@@ -1,9 +1,22 @@
 import { getAccessToken } from "./google-auth";
 import { aggregateByQueryAndDate } from "./aggregate";
+import { GscApiError } from "./gsc-ai-client";
 import type { KeywordData } from "./types";
 export type { KeywordData } from "./types";
 
 const GSC_API_BASE = "https://www.googleapis.com/webmasters/v3";
+
+/** Rows per request: the API maximum. */
+export const GSC_ROW_LIMIT = 25_000;
+
+/**
+ * Google returns at most this many rows per day and search type, whatever
+ * startRow asks for. A day that reaches it may have had more: truncated.
+ */
+export const GSC_DAILY_ROW_CAP = 50_000;
+
+/** One Search Console request, body read included. */
+export const GSC_REQUEST_TIMEOUT_MS = 60_000;
 
 interface GSCProperty {
   siteUrl: string;
@@ -11,19 +24,30 @@ interface GSCProperty {
 }
 
 interface SearchAnalyticsRow {
-  keys: string[];
-  clicks: number;
-  impressions: number;
-  ctr: number;
-  position: number;
+  keys?: unknown;
+  clicks?: unknown;
+  impressions?: unknown;
+  ctr?: unknown;
+  position?: unknown;
 }
 
-export type GSCFilter = {
-  dimension: 'query' | 'page' | 'device' | 'country';
-  operator: 'equals' | 'notEquals' | 'contains' | 'notContains';
-  expression: string;
+/** What every Search Console request of one sync shares. */
+export type GscCall = {
+  accessToken: string;
+  siteUrl: string;
+  /** The job's abort signal; each request also has its own timeout. */
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
 };
 
+/** A call for a user, with a fresh access token. Throws ReauthRequiredError. */
+export async function gscCall(
+  userId: string,
+  siteUrl: string,
+  opts: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {}
+): Promise<GscCall> {
+  return { accessToken: await getAccessToken(userId), siteUrl, ...opts };
+}
 
 /**
  * Lists all Google Search Console properties for a user
@@ -37,6 +61,7 @@ export async function listGSCProperties(
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
+    signal: AbortSignal.timeout(GSC_REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -53,144 +78,180 @@ export async function listGSCProperties(
   return data.siteEntry || [];
 }
 
-/**
- * Fetches search analytics data from Google Search Console
- */
-export async function fetchSearchAnalytics(
-  userId: string,
-  siteUrl: string,
-  startDate: string,
-  endDate: string,
-  dimensions: string[] = ["query", "page", "date", "device", "country"],
-  filters?: GSCFilter[]
-): Promise<KeywordData[]> {
-  const accessToken = await getAccessToken(userId);
-
-  const results: KeywordData[] = [];
-  let startRow = 0;
-  const rowLimit = 25000; // GSC limit per request
-
-  // Paginate through all results
-  while (true) {
-    const response = await fetch(
-      `${GSC_API_BASE}/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          startDate,
-          endDate,
-          dimensions,
-          rowLimit,
-          startRow,
-          ...(filters?.length && {
-            dimensionFilterGroups: [{ filters }],
-          }),
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch search analytics: ${response.statusText}`
-      );
-    }
-
-    const data = (await response.json()) as {
-      rows?: SearchAnalyticsRow[];
-    };
-
-    if (!data.rows || data.rows.length === 0) {
-      break;
-    }
-
-    // Parse rows and map to KeywordData
-    for (const row of data.rows) {
-      const [query, page, date, device, country] = row.keys;
-
-      results.push({
-        query,
-        page,
-        device,
-        country,
-        clicks: row.clicks,
-        impressions: row.impressions,
-        ctr: Number(row.ctr.toFixed(4)),
-        position: Number(row.position.toFixed(2)),
-        date,
-      });
-    }
-
-
-    // If we got fewer rows than requested, we've reached the end
-    if (data.rows.length < rowLimit) {
-      break;
-    }
-
-    startRow += rowLimit;
-  }
-
-  return aggregateByQueryAndDate(results);
-}
+type QueryAnswer = { rows: SearchAnalyticsRow[]; firstIncompleteDate: string | null };
 
 /**
- * Fetches search analytics aggregated by page
+ * One searchanalytics.query request. The timeout and the job's signal both
+ * cover reading the body, so a stalled answer cannot hold a job slot.
  */
-export async function fetchPageAnalytics(
-  userId: string,
-  siteUrl: string,
-  startDate: string,
-  endDate: string
-): Promise<KeywordData[]> {
-  const accessToken = await getAccessToken(userId);
-
-  const response = await fetch(
-    `${GSC_API_BASE}/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
+async function query(call: GscCall, body: Record<string, unknown>): Promise<QueryAnswer> {
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(GSC_REQUEST_TIMEOUT_MS),
+    ...(call.signal ? [call.signal] : []),
+  ]);
+  const response = await (call.fetchImpl ?? fetch)(
+    `${GSC_API_BASE}/sites/${encodeURIComponent(call.siteUrl)}/searchAnalytics/query`,
     {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        startDate,
-        endDate,
-        dimensions: ["page", "date"],
-        rowLimit: 25000,
-      }),
+      headers: { Authorization: `Bearer ${call.accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
     }
   );
 
   if (!response.ok) {
-    throw new Error(
-      `Failed to fetch page analytics: ${response.statusText}`
+    const text = await response.text().catch(() => "");
+    const what = response.status === 429 ? "Search Console quota exhausted" : "Search Console request failed";
+    throw new GscApiError(
+      response.status,
+      `${what}: ${response.status} ${response.statusText}${text ? `: ${text.slice(0, 300)}` : ""}`
     );
   }
 
-  const data = (await response.json()) as {
-    rows?: SearchAnalyticsRow[];
-  };
+  const data = (await response.json()) as { rows?: unknown; metadata?: { firstIncompleteDate?: unknown } } | null;
+  const rows = Array.isArray(data?.rows) ? (data.rows as SearchAnalyticsRow[]) : [];
+  const first = data?.metadata?.firstIncompleteDate;
+  return { rows, firstIncompleteDate: typeof first === "string" ? first : null };
+}
 
-  const results: KeywordData[] = [];
+/** One day of property totals. */
+export type DailyTotalRow = {
+  date: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+};
 
-  if (data.rows) {
-    for (const row of data.rows) {
-      const [page, date] = row.keys;
+/** A raw row as Google sent it: numbers are checked by the caller before anything is stored. */
+export type RawTotalRow = { date: unknown; clicks: unknown; impressions: unknown; ctr: unknown; position: unknown };
 
-      results.push({
-        query: "", // Page data doesn't have queries
-        page,
-        clicks: row.clicks,
-        impressions: row.impressions,
-        ctr: Number(row.ctr.toFixed(4)),
-        position: Number(row.position.toFixed(2)),
-        date,
-      });
+/**
+ * Property totals per day: dimensions ["date"] only, so no page or query
+ * splits them and no row limit cuts them (one row per day). dataState "all"
+ * makes Google say which days are not final yet (firstIncompleteDate): the
+ * caller stores only the days before it.
+ */
+export async function fetchDailyTotals(
+  call: GscCall,
+  startDate: string,
+  endDate: string
+): Promise<{ rows: RawTotalRow[]; firstIncompleteDate: string | null }> {
+  const rows: RawTotalRow[] = [];
+  let firstIncompleteDate: string | null = null;
+  for (let startRow = 0; ; startRow += GSC_ROW_LIMIT) {
+    const answer = await query(call, {
+      startDate,
+      endDate,
+      dimensions: ["date"],
+      dataState: "all",
+      rowLimit: GSC_ROW_LIMIT,
+      startRow,
+    });
+    firstIncompleteDate ??= answer.firstIncompleteDate;
+    for (const row of answer.rows) {
+      const keys = Array.isArray(row.keys) ? row.keys : [];
+      rows.push({ date: keys[0], clicks: row.clicks, impressions: row.impressions, ctr: row.ctr, position: row.position });
     }
+    if (answer.rows.length < GSC_ROW_LIMIT) break;
   }
+  return { rows, firstIncompleteDate };
+}
 
-  return results;
+/** Every row of one day for these dimensions, and whether Google's daily cap cut it short. */
+export type DayRows<T> = { rows: T[]; truncated: boolean; requests: number };
+
+/**
+ * Pages through one day with startRow until a page comes back short. A day
+ * that reaches GSC_DAILY_ROW_CAP is truncated: Google returns nothing past
+ * it, so more rows may exist. Any failed request fails the whole day, so the
+ * caller never mistakes a partial day for a complete one.
+ */
+async function fetchDay(
+  call: GscCall,
+  day: string,
+  dimensions: string[]
+): Promise<DayRows<SearchAnalyticsRow>> {
+  const rows: SearchAnalyticsRow[] = [];
+  let requests = 0;
+  for (let startRow = 0; ; startRow += GSC_ROW_LIMIT) {
+    const answer = await query(call, {
+      startDate: day,
+      endDate: day,
+      dimensions,
+      rowLimit: GSC_ROW_LIMIT,
+      startRow,
+    });
+    requests++;
+    rows.push(...answer.rows);
+    if (answer.rows.length < GSC_ROW_LIMIT) return { rows, truncated: false, requests };
+    if (rows.length >= GSC_DAILY_ROW_CAP) return { rows, truncated: true, requests };
+  }
+}
+
+/** A raw page row: checked by the caller before it is stored. */
+export type RawPageRow = { page: unknown; date: unknown; clicks: unknown; impressions: unknown; ctr: unknown; position: unknown };
+
+/** Page detail of one day (dimensions page and date). */
+export async function fetchPageDay(call: GscCall, day: string): Promise<DayRows<RawPageRow>> {
+  const result = await fetchDay(call, day, ["page", "date"]);
+  return {
+    ...result,
+    rows: result.rows.map((row) => {
+      const keys = Array.isArray(row.keys) ? row.keys : [];
+      return { page: keys[0], date: keys[1], clicks: row.clicks, impressions: row.impressions, ctr: row.ctr, position: row.position };
+    }),
+  };
+}
+
+const KEYWORD_DIMENSIONS = ["query", "page", "date", "device", "country"];
+
+/**
+ * Keyword detail of one day: Google splits a query across pages, devices and
+ * countries, and those slices are added up per query (aggregateByQueryAndDate).
+ * Rows with a missing query or non-numeric counts are dropped and counted.
+ */
+export async function fetchKeywordDay(
+  call: GscCall,
+  day: string
+): Promise<DayRows<KeywordData> & { rejected: number }> {
+  const result = await fetchDay(call, day, KEYWORD_DIMENSIONS);
+  const parsed: KeywordData[] = [];
+  let rejected = 0;
+  for (const row of result.rows) {
+    const keys = Array.isArray(row.keys) ? row.keys : [];
+    const [query, page, date, device, country] = keys;
+    if (
+      typeof query !== "string" ||
+      date !== day ||
+      !isCount(row.clicks) ||
+      !isCount(row.impressions) ||
+      !isFiniteNumber(row.ctr) ||
+      !isFiniteNumber(row.position)
+    ) {
+      rejected++;
+      continue;
+    }
+    parsed.push({
+      query,
+      page: typeof page === "string" ? page : undefined,
+      device: typeof device === "string" ? device : undefined,
+      country: typeof country === "string" ? country : undefined,
+      clicks: row.clicks,
+      impressions: row.impressions,
+      ctr: Number(row.ctr.toFixed(4)),
+      position: Number(row.position.toFixed(2)),
+      date: day,
+    });
+  }
+  return { rows: aggregateByQueryAndDate(parsed), truncated: result.truncated, requests: result.requests, rejected };
+}
+
+export function isFiniteNumber(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+/** A whole, non-negative count. */
+export function isCount(v: unknown): v is number {
+  return isFiniteNumber(v) && v >= 0 && Number.isInteger(v);
 }

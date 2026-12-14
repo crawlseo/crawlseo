@@ -1,4 +1,5 @@
 import type { Period } from "@/lib/seo-metrics";
+import { gscRange } from "@/lib/google/gsc-date";
 
 /** A request the API refuses, with the status and message it answers with. */
 export class ApiError extends Error {
@@ -44,11 +45,14 @@ export function enumParam<T extends string>(params: URLSearchParams, name: strin
 export type ResolvedPeriod = { period: Period; startDate: string; endDate: string };
 
 /**
- * The period of a Search Console query: startDate and endDate (YYYY-MM-DD,
- * both included), or days (the last N days, today included), or the default
- * number of days.
+ * The period of a query: startDate and endDate (YYYY-MM-DD, both included),
+ * or days, or the default number of days. Explicit dates are taken as given.
+ * `days` counts back from a calendar's newest day:
+ * - "gsc" (Search Console): the last complete Google day, in Pacific time
+ *   (gscRange), the same days the dashboard shows;
+ * - "utc" (Bing): today in UTC, today included.
  */
-export function periodParam(params: URLSearchParams, defaultDays: number): ResolvedPeriod {
+function resolvePeriod(params: URLSearchParams, defaultDays: number, calendar: "gsc" | "utc"): ResolvedPeriod {
   const startDate = params.get("startDate") || null;
   const endDate = params.get("endDate") || null;
   if (startDate || endDate) {
@@ -61,7 +65,22 @@ export function periodParam(params: URLSearchParams, defaultDays: number): Resol
     return { period: { startDate, endDate }, startDate, endDate };
   }
   const days = intParam(params, "days", defaultDays, 1, MAX_PERIOD_DAYS);
+  if (calendar === "gsc") {
+    const { start, end } = gscRange(days);
+    const range = { startDate: start, endDate: end };
+    return { period: range, ...range };
+  }
   const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
   const range = { startDate: day(days - 1), endDate: day(0) };
   return { period: range, ...range };
+}
+
+/** A Search Console period: `days` ends on the last complete Google day (Pacific time). */
+export function gscPeriodParam(params: URLSearchParams, defaultDays: number): ResolvedPeriod {
+  return resolvePeriod(params, defaultDays, "gsc");
+}
+
+/** A Bing period: Bing keeps its own calendar, so `days` ends today in UTC, today included. */
+export function periodParam(params: URLSearchParams, defaultDays: number): ResolvedPeriod {
+  return resolvePeriod(params, defaultDays, "utc");
 }

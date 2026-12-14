@@ -40,7 +40,10 @@ describe("syncJobOutcome", () => {
   });
 
   it("shows the job's error otherwise", () => {
-    expect(syncJobOutcome(job({ status: "FAILED", lastError: "socket hang up" }))).toEqual({ tone: "error", text: "socket hang up" });
+    expect(syncJobOutcome(job({ status: "FAILED", lastError: "socket hang up" }))).toEqual({
+      tone: "error",
+      text: "Sync failed: socket hang up",
+    });
   });
 
   it("a sync waiting for an attempt nothing will start stops spinning and offers a retry", () => {
@@ -81,9 +84,68 @@ describe("syncOutcome", () => {
   });
 
   it("passes on API errors and asks to reconnect when Google access expired", () => {
-    expect(syncOutcome(500, { error: "Quota exceeded" })).toEqual({ tone: "error", text: "Quota exceeded" });
+    expect(syncOutcome(500, { error: "Quota exceeded" })).toEqual({ tone: "error", text: "Sync failed: Quota exceeded" });
     expect(syncOutcome(400, {})).toEqual({ tone: "error", text: "Sync failed" });
     expect(syncOutcome(401, { code: "REAUTH_REQUIRED", error: "x" }).tone).toBe("reauth");
+  });
+});
+
+describe("syncOutcome after an import (OSS-R2)", () => {
+  const base = {
+    keywordsInserted: 40,
+    pagesInserted: 90,
+    startDate: "2026-11-14",
+    endDate: "2026-12-11",
+    daysWithTotals: 182,
+    daysEmpty: 0,
+    daysTotal: 28,
+    daysImported: 28,
+    daysTruncated: 0,
+    daysFailed: 0,
+  };
+
+  it("says how many days it imported", () => {
+    expect(syncOutcome(200, { ...base, status: "complete" })).toEqual({ tone: "success", text: "Imported 28 days" });
+  });
+
+  it("says how many days Google's row limit cut short, and keeps the message up", () => {
+    expect(syncOutcome(200, { ...base, status: "complete", daysTruncated: 2 })).toEqual({
+      tone: "partial",
+      text: "Imported 28 days, 2 days truncated at Google's 50,000 rows a day",
+    });
+  });
+
+  it("a partial import says which days were not saved and why, never success with 0", () => {
+    expect(
+      syncOutcome(200, {
+        ...base,
+        status: "partial",
+        keywordsInserted: 0,
+        pagesInserted: 0,
+        daysImported: 26,
+        daysFailed: 2,
+        failureReason: "connection reset while writing",
+      })
+    ).toEqual({
+      tone: "partial",
+      text: "Imported 26 of 28 days. 2 days not saved: connection reset while writing. The next sync tries again.",
+    });
+  });
+
+  it("says no data only when Google reported zero for every day", () => {
+    expect(syncOutcome(200, { ...base, status: "complete", daysEmpty: 182 })).toEqual({
+      tone: "empty",
+      text: "Google reported no clicks or impressions for 14 Nov 2026 to 11 Dec 2026. Check the property in Site settings.",
+    });
+    // Rows written are not what decides it: totals with data are a success even with no detail rows.
+    expect(syncOutcome(200, { ...base, status: "complete", keywordsInserted: 0, pagesInserted: 0, daysEmpty: 20 }).tone).toBe("success");
+  });
+
+  it("a failed job reads as failed with its reason", () => {
+    expect(syncJobOutcome(job({ status: "FAILED", lastError: "Search Console quota exhausted: 429 Too Many Requests" }))).toEqual({
+      tone: "error",
+      text: "Sync failed: Search Console quota exhausted: 429 Too Many Requests",
+    });
   });
 });
 

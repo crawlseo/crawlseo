@@ -151,6 +151,8 @@ model Site {
   jobs          Job[]
   aiSearchPages AiSearchPage[]
   aiSearchDaily AiSearchDaily[]
+  gscDailyTotals GscDailyTotal[]
+  gscImports    GscImport[]
 
   @@unique([userId, domain])
 }
@@ -192,6 +194,65 @@ model Page {
   @@unique([siteId, url, date])
   @@index([siteId, date])
   @@index([siteId, url, date])
+}
+
+// ============ GSC PROPERTY TOTALS ============
+
+// Search Console property totals per day: searchanalytics.query with
+// dimensions ["date"] only, no page and no query, so no row limit and no
+// anonymised queries cut them short. The cards, the traffic chart and the
+// /api/v1 overview read site totals from here, not from summed Page rows.
+// One row per final Google day the sync asked for: a row with zero
+// impressions is a day Google verified as empty; a day without a row is
+// missing. pagesTruncated / keywordsTruncated mark a day whose Page or
+// Keyword detail hit Google's 50,000 rows a day (lib/workers/gsc-sync.ts).
+model GscDailyTotal {
+  id                String    @id @default(cuid())
+  siteId            String
+  date              DateTime
+  property          String
+  clicks            Int       @default(0)
+  impressions       Int       @default(0)
+  ctr               Float     @default(0)
+  position          Float     @default(0)
+  importId          String?
+  pagesTruncated    Boolean   @default(false)
+  keywordsTruncated Boolean   @default(false)
+  detailImportedAt  DateTime?
+  updatedAt         DateTime  @updatedAt
+
+  site   Site       @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  import GscImport? @relation(fields: [importId], references: [id], onDelete: SetNull)
+
+  @@unique([siteId, date])
+}
+
+// One run of the Search Console sync: the range it asked for, how it ended
+// (running, complete, partial, failed) and its counts.
+model GscImport {
+  id            String    @id @default(cuid())
+  siteId        String
+  property      String
+  startDate     DateTime
+  endDate       DateTime
+  backfill      Boolean   @default(false)
+  status        String    @default("running")
+  daysFetched   Int       @default(0)
+  daysEmpty     Int       @default(0)
+  daysWritten   Int       @default(0)
+  daysTruncated Int       @default(0)
+  daysFailed    Int       @default(0)
+  rowsFetched   Int       @default(0)
+  rowsWritten   Int       @default(0)
+  rowsRejected  Int       @default(0)
+  error         String?
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+
+  site   Site            @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  totals GscDailyTotal[]
+
+  @@index([siteId, startedAt])
 }
 
 // ============ GSC GENERATIVE AI DATA ============

@@ -1,5 +1,12 @@
-/** Days between today and the newest date with final data in GSC. */
-const GSC_LAG_DAYS = 3;
+import { addDays, GSC_LAG_DAYS, gscRange, lastCompleteGscDay, pacificToday } from "@/lib/google/gsc-date";
+
+/*
+ * Search Console date helpers. They all read the one GSC calendar in
+ * lib/google/gsc-date.ts: today in Pacific time, math on day labels. Bing has
+ * its own calendar and does not use these.
+ */
+
+export { GSC_LAG_DAYS };
 
 /**
  * Format date to YYYY-MM-DD for Google APIs
@@ -9,24 +16,20 @@ export function formatDateForAPI(date: Date): string {
 }
 
 /**
- * Get date N days ago in YYYY-MM-DD format
+ * The GSC day N days before Pacific today, YYYY-MM-DD.
  */
 export function getDateDaysAgo(days: number): string {
-  const date = new Date();
-  date.setUTCDate(date.getUTCDate() - days);
-  return formatDateForAPI(date);
+  return addDays(pacificToday(), -days);
 }
 
 /**
  * Get date range for the last N days GSC has data for: exactly N dates, ending
- * at the lag boundary. Period comparisons build the previous period from this
- * start, so ending any later would compare a short period with a full one.
+ * at the last complete Google day. Period comparisons build the previous
+ * period from this start, so ending any later would compare a short period
+ * with a full one.
  */
 export function getDateRange(days: number): { start: string; end: string } {
-  return {
-    start: getDateDaysAgo(GSC_LAG_DAYS + days - 1),
-    end: getDataLagDate(),
-  };
+  return gscRange(days);
 }
 
 /**
@@ -41,11 +44,10 @@ export function calculatePercentChange(
 }
 
 /**
- * Returns the approximate latest date (YYYY-MM-DD) for which GSC data
- * is available. Google typically has a ~3-day lag.
+ * The last complete Google day (YYYY-MM-DD): Pacific today minus the lag.
  */
 export function getDataLagDate(): string {
-  return getDateDaysAgo(GSC_LAG_DAYS);
+  return lastCompleteGscDay();
 }
 
 /**

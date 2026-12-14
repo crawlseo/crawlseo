@@ -32,17 +32,20 @@ describe("getDateRange", () => {
 });
 
 describe("getDateDaysAgo", () => {
-  it("counts whole UTC days across a clock change", () => {
+  it("counts whole days on day labels across a clock change", () => {
     process.env.TZ = "Europe/London";
+    // 5 Nov 16:30 in Los Angeles: Pacific today is 5 Nov.
     vi.setSystemTime(new Date("2026-11-06T00:30:00Z"));
-    expect(getDateDaysAgo(28)).toBe("2026-10-09");
+    expect(getDateDaysAgo(28)).toBe("2026-10-08");
   });
 
-  it("gives the same date whatever the server's time zone", () => {
+  it("gives the same date whatever the server's time zone: Google's day is Pacific", () => {
+    // 19 Mar 18:30 in Los Angeles, already 20 Mar in UTC and Tokyo.
     vi.setSystemTime(new Date("2026-03-20T01:30:00Z"));
-    for (const tz of ["UTC", "America/Sao_Paulo", "Asia/Tokyo"]) {
+    for (const tz of ["UTC", "America/Sao_Paulo", "Asia/Tokyo", "America/Los_Angeles"]) {
       process.env.TZ = tz;
-      expect(getDateDaysAgo(3)).toBe("2026-03-17");
+      expect(getDateDaysAgo(3)).toBe("2026-03-16");
+      expect(getDataLagDate()).toBe("2026-03-16");
     }
   });
 });
