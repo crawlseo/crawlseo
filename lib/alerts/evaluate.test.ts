@@ -9,6 +9,28 @@ vi.mock("@/lib/db", async () => {
   return { db: lazyDb(holder) };
 });
 
+// Period totals are stubbed: these tests are about the rules, not the date math behind the periods.
+type Period = { clicks: number; impressions: number; avgPosition: number };
+const metrics = vi.hoisted(() => ({ current: null as Period | null, previous: null as Period | null }));
+vi.mock("@/lib/seo-metrics", () => ({
+  getSitePeriodMetrics: async () => {
+    const empty = { clicks: 0, impressions: 0, avgPosition: 0 };
+    const current = { ...empty, ...metrics.current, avgCtr: 0, uniqueKeywords: 0 };
+    const previous = { ...empty, ...metrics.previous, avgCtr: 0, uniqueKeywords: 0 };
+    const pct = (a: number, b: number) => (b === 0 ? (a > 0 ? 100 : 0) : ((a - b) / b) * 100);
+    return {
+      current,
+      previous,
+      deltas: {
+        clicks: pct(current.clicks, previous.clicks),
+        impressions: pct(current.impressions, previous.impressions),
+        avgPosition: previous.avgPosition - current.avgPosition,
+        avgCtr: 0,
+      },
+    };
+  },
+}));
+
 import { createTestDb, type TestDb } from "@/lib/testing/pglite";
 import { ensureDefaultAlerts, evaluateAlertsForUser } from "./evaluate";
 
@@ -113,5 +135,63 @@ describe("ensureDefaultAlerts", () => {
     await db.site.create({ data: { id: "bare", userId: "u1", domain: "bare.example" } });
     await ensureDefaultAlerts("u1", "bare", { newTypesOnly: true });
     expect(await db.alert.count({ where: { siteId: "bare" } })).toBe(0);
+  });
+});
+
+describe("TRAFFIC_DROP and POSITION_CHANGE", () => {
+  let n = 0;
+  /** A fresh site with one alert of the type, and the two periods the evaluation sees. */
+  async function evaluate(type: "TRAFFIC_DROP" | "POSITION_CHANGE", previous: Partial<Period>, current: Partial<Period>) {
+    const id = `m${++n}`;
+    await db.site.create({ data: { id, userId: "u1", domain: `${id}.example` } });
+    const config = type === "TRAFFIC_DROP" ? { thresholdPct: -20 } : { thresholdPositions: -2 };
+    await db.alert.create({ data: { userId: "u1", siteId: id, type, channel: "EMAIL", config } });
+    metrics.previous = { clicks: 0, impressions: 0, avgPosition: 0, ...previous };
+    metrics.current = { clicks: 0, impressions: 0, avgPosition: 0, ...current };
+    return evaluateAlertsForUser("u1", { siteId: id });
+  }
+
+  it("fires when clicks fall from 100 to 0", async () => {
+    const fires = await evaluate("TRAFFIC_DROP", { clicks: 100, impressions: 2000 }, { clicks: 0, impressions: 0 });
+    expect(fires).toEqual([expect.objectContaining({ type: "TRAFFIC_DROP", message: expect.stringContaining("-100.0%") })]);
+  });
+
+  it("fires when clicks fall from 100 to 4", async () => {
+    const fires = await evaluate("TRAFFIC_DROP", { clicks: 100, impressions: 2000 }, { clicks: 4, impressions: 300 });
+    expect(fires).toHaveLength(1);
+  });
+
+  it("stays quiet when clicks fall from 4 to 0: under the noise floor", async () => {
+    expect(await evaluate("TRAFFIC_DROP", { clicks: 4, impressions: 90 }, { clicks: 0, impressions: 40 })).toEqual([]);
+  });
+
+  it("stays quiet when both periods are empty", async () => {
+    expect(await evaluate("TRAFFIC_DROP", {}, {})).toEqual([]);
+    expect(await evaluate("POSITION_CHANGE", {}, {})).toEqual([]);
+  });
+
+  it("fires nothing on a first sync: clicks and position 8 with no previous period", async () => {
+    const first = { clicks: 50, impressions: 1200, avgPosition: 8 };
+    expect(await evaluate("TRAFFIC_DROP", {}, first)).toEqual([]);
+    expect(await evaluate("POSITION_CHANGE", {}, first)).toEqual([]);
+  });
+
+  it("fires when the average position worsens from 5 to 8 with data in both periods", async () => {
+    const fires = await evaluate(
+      "POSITION_CHANGE",
+      { clicks: 40, impressions: 1000, avgPosition: 5 },
+      { clicks: 30, impressions: 900, avgPosition: 8 }
+    );
+    expect(fires).toEqual([expect.objectContaining({ type: "POSITION_CHANGE", message: expect.stringContaining("by 3.0") })]);
+  });
+});
+
+describe("ensureDefaultAlerts, two calls at once", () => {
+  it("adds each default type once", async () => {
+    await db.site.create({ data: { id: "race", userId: "u1", domain: "race.example" } });
+    await Promise.all([ensureDefaultAlerts("u1", "race"), ensureDefaultAlerts("u1", "race"), ensureDefaultAlerts("u1", "race")]);
+    const rows = await db.alert.findMany({ where: { siteId: "race" }, select: { type: true } });
+    expect(rows).toHaveLength(5);
+    expect(new Set(rows.map((r) => r.type)).size).toBe(5);
   });
 });

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSitePeriodMetrics, formatCompact } from "@/lib/seo-metrics";
@@ -19,9 +20,13 @@ export const metadata: Metadata = { title: "All sites" };
 /** The home: onboarding, then every site over the period of the header (lib/period.ts). */
 export default async function AllSitesPage() {
   const session = await auth();
+  // Prisma drops a filter whose value is undefined: without a user id this
+  // query would list every site on the server.
+  const userId = session?.user?.id;
+  if (!userId) redirect("/login");
 
   const sites = await db.site.findMany({
-    where: { userId: session?.user?.id },
+    where: { userId },
     select: {
       id: true,
       domain: true,
