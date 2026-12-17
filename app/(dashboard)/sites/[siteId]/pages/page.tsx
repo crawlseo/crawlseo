@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { getTopPages } from "@/lib/seo-metrics";
 import { getAiPageMetrics } from "@/lib/ai-search-metrics";
+import { getPagesHidden, type HiddenFigure } from "@/lib/hidden-queries";
+import { getDateRange } from "@/lib/date-utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SyncButton } from "@/components/sites/sync-button";
@@ -33,7 +35,7 @@ export default async function PagesPage({ params }: PagesPageProps) {
   }
 
   const days = await getPeriod();
-  const [pages, statuses, wereIndexed, aiByUrl] = await Promise.all([
+  const [pages, statuses, wereIndexed, aiByUrl, hidden] = await Promise.all([
     getTopPages(siteId, days, 100),
     db.indexStatus.findMany({
       where: { siteId },
@@ -41,6 +43,7 @@ export default async function PagesPage({ params }: PagesPageProps) {
     }),
     db.indexStatusChange.findMany({ where: { siteId, fromVerdict: "PASS" }, select: { url: true }, distinct: ["url"] }),
     getAiPageMetrics(siteId, days),
+    getPagesHidden(siteId, getDateRange(days)),
   ]);
 
   // PASS is indexed, any other verdict is not, no verdict is unknown. A page
@@ -66,6 +69,21 @@ export default async function PagesPage({ params }: PagesPageProps) {
     return { aiClicks: ai?.clicks ?? 0, aiImpressions: ai?.impressions ?? 0 };
   };
 
+  // Clicks from anonymised queries: the page's rows minus its query rows (lib/hidden-queries.ts).
+  const hiddenFields = (url: string): Pick<PageRowData, "hidden"> => {
+    const f: HiddenFigure | undefined = hidden.byUrl.get(url);
+    if (!f?.available) return { hidden: null };
+    return {
+      hidden: {
+        clicks: f.hiddenClicks,
+        share: f.share,
+        clamped: f.clamped,
+        impressions: f.impressions?.hidden ?? null,
+        impressionShare: f.impressions?.share ?? null,
+      },
+    };
+  };
+
   const rows: PageRowData[] = pages.map((p) => ({
     url: p.url,
     position: p.position,
@@ -74,20 +92,21 @@ export default async function PagesPage({ params }: PagesPageProps) {
     ctr: p.ctr,
     ...aiFields(p.url),
     ...indexFields(p.url),
+    ...hiddenFields(p.url),
   }));
   // A page out of the index gets no clicks, so it would not be listed: add it,
   // so the status filter finds it.
   const listed = new Set(pages.map((p) => p.url));
   for (const s of statuses) {
     if (listed.has(s.url) || s.verdict === null || s.verdict === "PASS") continue;
-    rows.push({ url: s.url, position: null, clicks: null, impressions: null, ctr: null, ...aiFields(s.url), ...indexFields(s.url) });
+    rows.push({ url: s.url, position: null, clicks: null, impressions: null, ctr: null, hidden: null, ...aiFields(s.url), ...indexFields(s.url) });
     listed.add(s.url);
   }
   // A page seen in AI answers but outside the top pages is listed too, so
   // sorting by AI clicks finds it.
   for (const [url, ai] of aiByUrl) {
     if (listed.has(url) || ai.impressions === 0) continue;
-    rows.push({ url, position: null, clicks: null, impressions: null, ctr: null, ...aiFields(url), ...indexFields(url) });
+    rows.push({ url, position: null, clicks: null, impressions: null, ctr: null, hidden: null, ...aiFields(url), ...indexFields(url) });
   }
   const lastInspectedAt = statuses.length ? new Date(Math.max(...statuses.map((s) => s.inspectedAt.getTime()))) : null;
 
@@ -117,6 +136,7 @@ export default async function PagesPage({ params }: PagesPageProps) {
           domain={site.domain}
           rows={rows}
           indexChecked={lastInspectedAt ? formatDay(lastInspectedAt, { year: true }) : null}
+          hiddenAvailable={hidden.available}
         />
       )}
     </div>

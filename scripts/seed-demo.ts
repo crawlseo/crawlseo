@@ -131,6 +131,11 @@ const KEYWORDS = [
   { q: "invoicing best practices 2026", posRange: [5, 13], clickRange: [6, 18], impRange: [140, 320] },
 ];
 
+// Share of a page's clicks from hidden (anonymised) queries, by page: the
+// home page and product pages are mostly named queries, blog posts live on
+// the long tail.
+const HIDDEN_SHARES = [0.12, 0.18, 0.22, 0.3, 0.26, 0.34, 0.28, 0.4, 0.55, 0.62, 0.58, 0.66, 0.6, 0.35, 0.32, 0.38, 0.45, 0.5, 0.3, 0.42];
+
 const PAGES = [
   { path: "/", title: "Quilltab · Invoicing for freelancers" },
   { path: "/pricing", title: "Pricing · Quilltab" },
@@ -282,8 +287,95 @@ async function seed() {
       });
     }
   }
+  // A page's clicks include the queries Search Console keeps private, so they
+  // are never below its listed queries: the share of hidden clicks per page
+  // is fixed per page (no random draws, so the numbers below stay the same).
+  const kwByPageDay = new Map<string, { clicks: number; impressions: number }>();
+  for (const k of keywordRows) {
+    const key = `${k.page}|${k.date.toISOString()}`;
+    const s = kwByPageDay.get(key) ?? { clicks: 0, impressions: 0 };
+    s.clicks += k.clicks;
+    s.impressions += k.impressions;
+    kwByPageDay.set(key, s);
+  }
+  for (const [i, row] of pageRows.entries()) {
+    const q = kwByPageDay.get(`${row.url}|${row.date.toISOString()}`);
+    if (!q) continue;
+    const hiddenShare = HIDDEN_SHARES[Math.floor(i / HISTORY_DAYS) % HIDDEN_SHARES.length];
+    row.clicks = Math.max(row.clicks, Math.round(q.clicks / (1 - hiddenShare)));
+    row.impressions = Math.max(row.impressions, Math.round(q.impressions / (1 - hiddenShare)), row.clicks);
+    row.ctr = parseFloat((row.clicks / row.impressions).toFixed(4));
+  }
   await db.page.createMany({ data: pageRows });
   console.log(`Created ${pageRows.length} page records (${PAGES.length} pages × ${HISTORY_DAYS} days)`);
+
+  // 3a. Property totals per day, and what the hidden queries figures read:
+  // the query rows added up per page, device and country, and device-only and
+  // country-only totals. Clicks of the property are the pages' clicks;
+  // property impressions are a little lower (one search can show two pages).
+  const totalRows = [];
+  type Slice = { siteId: string; date: Date; dimension: string; key: string; clicks: number; impressions: number };
+  const querySlices: Slice[] = [];
+  const dimensionTotals: Slice[] = [];
+  for (let day = 0; day < HISTORY_DAYS; day++) {
+    const date = daysAgo(day + 3);
+    const pagesOfDay = pageRows.filter((r) => r.date.getTime() === date.getTime());
+    const kwOfDay = keywordRows.filter((r) => r.date.getTime() === date.getTime());
+    const clicks = pagesOfDay.reduce((s, r) => s + r.clicks, 0);
+    const impressions = Math.round(pagesOfDay.reduce((s, r) => s + r.impressions, 0) * 0.85);
+    const queryClicks = kwOfDay.reduce((s, r) => s + r.clicks, 0);
+    const queryImpressions = kwOfDay.reduce((s, r) => s + r.impressions, 0);
+    totalRows.push({
+      siteId: site.id,
+      date,
+      property: DEMO_GSC,
+      clicks,
+      impressions,
+      ctr: impressions > 0 ? parseFloat((clicks / impressions).toFixed(4)) : 0,
+      position: 7.4,
+      queryClicks,
+      queryImpressions,
+      pagesComplete: true,
+      slicesComplete: true,
+    });
+    const add = (rows: Slice[], dimension: string, key: string, c: number, i: number) => {
+      const found = rows.find((r) => r.dimension === dimension && r.key === key);
+      if (found) {
+        found.clicks += c;
+        found.impressions += i;
+      } else rows.push({ siteId: site.id, date, dimension, key, clicks: c, impressions: i });
+    };
+    const daySlices: Slice[] = [];
+    for (const k of kwOfDay) {
+      add(daySlices, "page", k.page, k.clicks, k.impressions);
+      add(daySlices, "device", k.device, k.clicks, k.impressions);
+      add(daySlices, "country", "usa", k.clicks, k.impressions);
+    }
+    querySlices.push(...daySlices);
+    // Hidden clicks split over devices and countries; countries other than the US have no listed queries.
+    const hidden = clicks - queryClicks;
+    const hiddenImps = Math.max(0, impressions - queryImpressions);
+    const q = (dimension: string, key: string) => daySlices.find((r) => r.dimension === dimension && r.key === key) ?? { clicks: 0, impressions: 0 };
+    const split = (dimension: string, keys: [string, number][]) => {
+      let leftC = hidden;
+      let leftI = hiddenImps;
+      for (const [n, [key, share]] of keys.entries()) {
+        const last = n === keys.length - 1;
+        const c = last ? leftC : Math.round(hidden * share);
+        const i = last ? leftI : Math.round(hiddenImps * share);
+        leftC -= c;
+        leftI -= i;
+        const base = q(dimension, key);
+        dimensionTotals.push({ siteId: site.id, date, dimension, key, clicks: base.clicks + c, impressions: base.impressions + i });
+      }
+    };
+    split("device", [["MOBILE", 0.58], ["DESKTOP", 0.38], ["TABLET", 0.04]]);
+    split("country", [["usa", 0.46], ["gbr", 0.17], ["can", 0.12], ["deu", 0.09], ["aus", 0.07], ["ind", 0.09]]);
+  }
+  await db.gscDailyTotal.createMany({ data: totalRows });
+  await db.gscQuerySlice.createMany({ data: querySlices });
+  await db.gscDimensionTotal.createMany({ data: dimensionTotals });
+  console.log(`Created ${totalRows.length} daily totals, ${querySlices.length} query slices and ${dimensionTotals.length} device and country totals`);
 
   // 3b. Google AI Overviews and AI Mode: a few pages are shown in AI answers
   // on most days. Google's daily property total is a little under the sum of

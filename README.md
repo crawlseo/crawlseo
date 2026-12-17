@@ -382,6 +382,22 @@ What a GSC sync stores, and how the dashboard counts it:
 - **Comparisons:** a change is shown only when the period before is fully covered. Otherwise a card says "No previous period yet", or "New traffic" when Google reported zero for that period.
 - **Calendar:** Search Console days are Pacific time. "Today" is resolved in `America/Los_Angeles`, and the default ranges of the dashboard, the chart, rank history and `/api/v1` end on the last complete Google day (today minus 3 days). Explicit `startDate` and `endDate` in `/api/v1` are kept as given; keywords, pages and traffic also return `coverage` for the period. Bing keeps its own calendar.
 
+### Hidden (anonymised) queries
+
+People often ask whether crawlseo "solves (not provided)". It does not, and no tool can: Search Console keeps rare queries private, and nobody outside Google can see which queries those are. What crawlseo shows instead is exactly how many clicks they bring and where those clicks land.
+
+How it is measured: Search Console leaves anonymised queries out of every report that has the query dimension, and keeps their clicks in every report without it. So the hidden clicks are the difference between the two, compared like with like:
+
+- **Site:** the property totals per day minus the sum of all query rows for the same days.
+- **Page:** the page's own rows (dimension page) minus the sum of the query rows that landed on that page.
+- **Device and country:** device-only or country-only rows minus the sum of the query rows for that device or country.
+
+Every number is computed from Search Console data; nothing is estimated. Clicks are the main figure. Search Console counts impressions differently per property and per page, so impressions are shown only where both sides count them the same way (pages). When rounding or late data makes the query rows add up to more than the total, the hidden figure is shown as 0 and flagged.
+
+A row the sync failed to fetch would look exactly like an anonymised one. So the sync pages through every query row of a day, and records per day whether that worked in full. A day that hit Google's 50,000 rows a day, had a failed request or a row that could not be read has no hidden figure, and any period that contains it shows "Not available for this period" instead of a number. A small site where every query is anonymised shows 100% hidden: that is a real answer, not an error.
+
+Where to find it: the Overview has a Hidden queries card (share of clicks, hidden clicks, the change against the period before, and the split by device and top countries), the Pages table has a sortable Hidden column, and the Keywords list says how many clicks the queries it cannot list account for. Each sync makes two extra requests for this: device-only and country-only rows for the detail range. The first sync after upgrading fetches 56 days of detail, so a 28-day period has a period before it to compare with; longer periods become available as the synced days add up.
+
 ### Google AI data
 
 Since 9 December 2026 the Search Console API reports Google's generative AI performance: `searchanalytics.query` with `"scope": "generativeAi"`. After every GSC sync (scheduled, from the Sync button, or when a site is added) the app queues a `gsc-ai-sync` job that asks for it:

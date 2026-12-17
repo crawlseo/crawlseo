@@ -7,6 +7,17 @@ Notable changes per release. Releases before 0.3.3 are described on the
 
 ### Added
 
+- **Hidden (anonymised) queries.** How many clicks come from the queries
+  Search Console keeps private, and where they land: an Overview card (share
+  of clicks, hidden clicks, change against the period before, split by device
+  and top countries), a sortable Hidden column on Pages and a line on
+  Keywords. Exact figures: totals without the query dimension minus the sum
+  of query rows, like with like. A period with a day whose query rows were
+  not fetched in full says "Not available for this period". Each sync makes
+  two extra requests (device-only and country-only rows). New columns on
+  `GscDailyTotal` and `GscImport` and new tables `GscQuerySlice` and
+  `GscDimensionTotal` (migration `20261217000000_gsc_hidden_queries`,
+  additive). See [Hidden (anonymised) queries](README.md#hidden-anonymised-queries).
 - **Google AI Overviews and AI Mode.** The Search Console API now reports
   Google's generative AI performance (`searchanalytics.query` with
   `"scope": "generativeAi"`). After each GSC sync a `gsc-ai-sync` job stores

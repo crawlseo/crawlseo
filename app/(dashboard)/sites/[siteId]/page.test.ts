@@ -46,6 +46,7 @@ vi.mock("@/components/dashboard/metrics", () => ({ DashboardMetrics: () => null 
 vi.mock("@/components/dashboard/traffic-chart", () => ({ TrafficChart: () => null }));
 vi.mock("@/components/dashboard/top-keywords", () => ({ TopKeywords: () => null }));
 vi.mock("@/components/dashboard/ai-search-card", () => ({ AiSearchCard: () => null }));
+vi.mock("@/components/dashboard/hidden-queries-card", () => ({ HiddenQueriesCard: () => null }));
 
 import SiteOverviewPage from "./page";
 

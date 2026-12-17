@@ -206,6 +206,42 @@ export async function fetchPageDay(call: GscCall, day: string): Promise<DayRows<
 
 const KEYWORD_DIMENSIONS = ["query", "page", "date", "device", "country"];
 
+/** Clicks and impressions added up. */
+export type Sum = { clicks: number; impressions: number };
+
+/**
+ * The query rows of one day added up, before they are collapsed per query:
+ * in total and per landing page, device and country. Compared with the rows
+ * without the query dimension, these give the hidden (anonymised) share.
+ */
+export type QuerySums = {
+  total: Sum;
+  page: Map<string, Sum>;
+  device: Map<string, Sum>;
+  country: Map<string, Sum>;
+};
+
+function addTo(map: Map<string, Sum>, key: string | null | undefined, row: Sum) {
+  if (!key) return;
+  const s = map.get(key) ?? { clicks: 0, impressions: 0 };
+  s.clicks += row.clicks;
+  s.impressions += row.impressions;
+  map.set(key, s);
+}
+
+/** Adds up query rows of one day (each row one query, page, device and country). */
+export function sumQueryRows(rows: KeywordData[]): QuerySums {
+  const sums: QuerySums = { total: { clicks: 0, impressions: 0 }, page: new Map(), device: new Map(), country: new Map() };
+  for (const r of rows) {
+    sums.total.clicks += r.clicks;
+    sums.total.impressions += r.impressions;
+    addTo(sums.page, r.page, r);
+    addTo(sums.device, r.device, r);
+    addTo(sums.country, r.country, r);
+  }
+  return sums;
+}
+
 /**
  * Keyword detail of one day: Google splits a query across pages, devices and
  * countries, and those slices are added up per query (aggregateByQueryAndDate).
@@ -214,7 +250,7 @@ const KEYWORD_DIMENSIONS = ["query", "page", "date", "device", "country"];
 export async function fetchKeywordDay(
   call: GscCall,
   day: string
-): Promise<DayRows<KeywordData> & { rejected: number }> {
+): Promise<DayRows<KeywordData> & { rejected: number; sums: QuerySums }> {
   const result = await fetchDay(call, day, KEYWORD_DIMENSIONS);
   const parsed: KeywordData[] = [];
   let rejected = 0;
@@ -244,7 +280,48 @@ export async function fetchKeywordDay(
       date: day,
     });
   }
-  return { rows: aggregateByQueryAndDate(parsed), truncated: result.truncated, requests: result.requests, rejected };
+  return {
+    rows: aggregateByQueryAndDate(parsed),
+    truncated: result.truncated,
+    requests: result.requests,
+    rejected,
+    sums: sumQueryRows(parsed),
+  };
+}
+
+/** A raw row of a device-only or country-only report: checked by the caller. */
+export type RawSliceRow = { key: unknown; date: unknown; clicks: unknown; impressions: unknown };
+
+/**
+ * Rows without the query dimension, split by device or by country, per day
+ * over a range (dimensions [dimension, "date"]). Anonymised queries are in
+ * these. One request covers the whole range (a few devices, at most some 250
+ * countries a day); it still pages with startRow until a short page, and any
+ * failed request fails the whole fetch, so a partial answer is never stored.
+ */
+export async function fetchDimensionTotals(
+  call: GscCall,
+  startDate: string,
+  endDate: string,
+  dimension: "device" | "country"
+): Promise<{ rows: RawSliceRow[]; requests: number }> {
+  const rows: RawSliceRow[] = [];
+  let requests = 0;
+  for (let startRow = 0; ; startRow += GSC_ROW_LIMIT) {
+    const answer = await query(call, {
+      startDate,
+      endDate,
+      dimensions: [dimension, "date"],
+      rowLimit: GSC_ROW_LIMIT,
+      startRow,
+    });
+    requests++;
+    for (const row of answer.rows) {
+      const keys = Array.isArray(row.keys) ? row.keys : [];
+      rows.push({ key: keys[0], date: keys[1], clicks: row.clicks, impressions: row.impressions });
+    }
+    if (answer.rows.length < GSC_ROW_LIMIT) return { rows, requests };
+  }
 }
 
 export function isFiniteNumber(v: unknown): v is number {
