@@ -105,6 +105,54 @@ export async function seedApiFixtures(db: PrismaClient): Promise<Fixtures> {
       { crawlId: "crawl-b1", url: "https://secret-b.com/private", type: "BROKEN_LINK", severity: "CRITICAL", message: "secret b issue" },
     ],
   });
+  // Crawled pages with their structured data and social tags: a complete home
+  // page, a page without schema or og:image, a page whose og:image is broken,
+  // and a noindex page that is not counted.
+  const tags = (ogImage: string | null, twitterCard: string | null, ogImageCheck: { status: number } | null = null) => ({
+    ogTitle: "Quilltab",
+    ogDescription: "Invoicing for freelancers",
+    ogImage,
+    twitterCard,
+    ogImageCheck,
+  });
+  await db.auditPage.createMany({
+    data: [
+      {
+        crawlId: "crawl-a1",
+        url: "https://quilltab.app/",
+        statusCode: 200,
+        schemaTypes: ["Organization", "WebSite"],
+        structuredData: { blocks: 1, errors: [], incomplete: [] },
+        socialTags: tags("https://quilltab.app/og.png", "summary_large_image", { status: 200 }),
+      },
+      {
+        crawlId: "crawl-a1",
+        url: "https://quilltab.app/notes",
+        statusCode: 200,
+        schemaTypes: [],
+        structuredData: { blocks: 0, errors: [], incomplete: [] },
+        socialTags: tags(null, null),
+      },
+      {
+        crawlId: "crawl-a1",
+        url: "https://quilltab.app/pricing",
+        statusCode: 200,
+        schemaTypes: ["Product"],
+        structuredData: { blocks: 1, errors: [], incomplete: [{ type: "Product", missing: ["offers, review or aggregateRating"] }] },
+        socialTags: tags("https://quilltab.app/missing.png", "summary", { status: 404 }),
+      },
+      {
+        crawlId: "crawl-a1",
+        url: "https://quilltab.app/draft",
+        statusCode: 200,
+        indexable: false,
+        noindexSource: "meta",
+        schemaTypes: [],
+        structuredData: { blocks: 0, errors: [], incomplete: [] },
+        socialTags: tags(null, null),
+      },
+    ],
+  });
   await db.vitalsReport.createMany({
     data: [
       { siteId: "site-a", url: "https://quilltab.app/", date: daysAgo(1), device: "MOBILE", lcp: 2.1, cls: 0.05, inp: 180, ttfb: 0.4, perfScore: 91 },
@@ -128,6 +176,7 @@ export async function snapshotUserData(db: PrismaClient): Promise<string> {
     db.page.findMany({ orderBy: { id: "asc" } }),
     db.crawl.findMany({ orderBy: { id: "asc" } }),
     db.crawlIssue.findMany({ orderBy: { id: "asc" } }),
+    db.auditPage.findMany({ orderBy: { id: "asc" } }),
     db.vitalsReport.findMany({ orderBy: { id: "asc" } }),
     db.savedKeyword.findMany({ orderBy: { id: "asc" } }),
     db.bingDaily.findMany({ orderBy: { id: "asc" } }),

@@ -538,6 +538,11 @@ model AuditPage {
 
   hasSchema       Boolean @default(false)
   hreflangTags    Json?   // Array of hreflang values
+  // Structured data and social tags (lib/crawler/structured-data.ts,
+  // social-tags.ts). Null on crawls from before they were read.
+  schemaTypes     String[] @default([]) // schema types found, JSON-LD and microdata
+  structuredData  Json?   // { blocks, errors: [{ block, message }], incomplete: [{ type, missing }] }
+  socialTags      Json?   // { ogTitle, ogDescription, ogImage, twitterCard, ogImageCheck }
 
   contentScore    Int     @default(0)  // 0-100
   contentHash     String? // SHA-256 of body text
@@ -609,6 +614,12 @@ enum IssueType {
   LLMS_TXT_INVALID      // /llms.txt answers 200 but is not a file (HTML, stub, robots.txt)
   LLMS_TXT_INCOMPLETE   // /llms.txt has no H1 or no links
   LLMS_FULL_DUPLICATE   // /llms-full.txt is within 5% of llms.txt's size
+  INVALID_JSON_LD       // a <script type="application/ld+json"> block does not parse
+  MISSING_SITE_SCHEMA   // the home page has no Organization or WebSite schema
+  INCOMPLETE_SCHEMA     // a schema type lacks its basics (lib/crawler/schema-rules.ts)
+  MISSING_OG_TAGS       // no og:title, og:description or og:image
+  INVALID_OG_IMAGE      // og:image is not an absolute URL, or does not answer 200
+  MISSING_TWITTER_CARD  // no twitter:card
 }
 
 enum IssueSeverity {

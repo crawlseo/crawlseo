@@ -469,3 +469,81 @@ export function formatIndexStatus(r: IndexStatus): string {
   }
   return lines.join("\n");
 }
+
+type PageTagsResult = {
+  crawl: CrawlRow;
+  filter: string | null;
+  summary: {
+    checked: boolean;
+    pages: number;
+    structuredData: {
+      withSchema: number;
+      withoutSchema: number;
+      invalidJsonLd: number;
+      incompleteSchema: number;
+      byType: { type: string; pages: number }[];
+      homeHasIdentity: boolean | null;
+    };
+    social: {
+      missingOg: number;
+      missingOgImage: number;
+      brokenOgImage: number;
+      ogImageNotChecked: number;
+      missingTwitterCard: number;
+    };
+  };
+  matching: number;
+  pages: {
+    url: string;
+    checked: boolean;
+    counted: boolean;
+    schemaTypes: string[];
+    jsonLdErrors: unknown[];
+    incompleteSchema: { type: string; missing: string[] }[];
+    missingOg: string[];
+    ogImage: string | null;
+    ogImageState: string;
+    ogImageNote: string | null;
+    twitterCard: string | null;
+  }[];
+};
+
+/** What one page lacks, in a few words, or "OK". */
+function pageTagProblems(p: PageTagsResult["pages"][number]): string {
+  if (!p.counted) return "not counted (noindex or not a 2xx page)";
+  const problems = [
+    ...(p.jsonLdErrors.length ? [`${p.jsonLdErrors.length} JSON-LD block(s) do not parse`] : []),
+    ...p.incompleteSchema.map((e) => `${e.type} missing ${e.missing.join(", ")}`),
+    ...p.missingOg.map((name) => `no ${name}`),
+    ...(p.ogImageState === "broken" ? [`og:image ${p.ogImageNote ?? "not usable"}`] : []),
+    ...(p.twitterCard ? [] : ["no twitter:card"]),
+  ];
+  return problems.length ? problems.join("; ") : "OK";
+}
+
+export function formatPageTags(r: PageTagsResult): string {
+  const { crawl, summary: s } = r;
+  const head = `Crawl ${crawl.id} (${crawl.status}, finished ${minute(crawl.finishedAt)})\n`;
+  if (!s.checked) {
+    return head + "This crawl ran before structured data and social tags were read. Run a new crawl in crawlseo to see them.";
+  }
+  const sd = s.structuredData;
+  const types = sd.byType.length ? sd.byType.map((t) => `${t.type} ${num(t.pages)}`).join(", ") : "none";
+  const home =
+    sd.homeHasIdentity === null ? "not crawled" : sd.homeHasIdentity ? "has Organization or WebSite schema" : "has NO Organization or WebSite schema";
+  const summary =
+    `${num(s.pages)} pages counted (fetched and indexable; noindex and broken pages are not counted)\n` +
+    `Structured data: ${num(sd.withSchema)} with schema, ${num(sd.withoutSchema)} without, ${num(sd.invalidJsonLd)} with invalid JSON-LD, ${num(sd.incompleteSchema)} missing required basics\n` +
+    `Schema types (pages): ${types}\n` +
+    `Home page: ${home}\n` +
+    `Social tags: ${num(s.social.missingOg)} missing og:title, og:description or og:image (${num(s.social.missingOgImage)} without og:image), ` +
+    `${num(s.social.brokenOgImage)} og:image not usable, ${num(s.social.missingTwitterCard)} without twitter:card` +
+    (s.social.ogImageNotChecked ? `, ${num(s.social.ogImageNotChecked)} og:image not requested` : "") +
+    "\n\n";
+  const which = r.filter ? `${num(r.matching)} pages match ${r.filter}` : `${num(r.matching)} pages`;
+  if (r.pages.length === 0) return head + summary + `${which}.`;
+
+  const headers = ["URL", "Schema types", "Problems"];
+  const rows = r.pages.map((p) => [clip(p.url), p.schemaTypes.join(", ") || "-", pageTagProblems(p)]);
+  return head + summary + `${which}, showing ${r.pages.length}:\n\n` + formatTable(headers, rows);
+}

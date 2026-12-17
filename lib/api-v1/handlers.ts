@@ -1,8 +1,9 @@
-import type { Crawl, IssueSeverity, Prisma } from "@prisma/client";
+import { IssueType, type Crawl, type IssueSeverity, type Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getVisibleIssues, listVisibleIssues } from "@/lib/crawler/issue-filter";
 import { NOINDEX_PAGE } from "@/lib/crawler/page-stats";
 import { getNoindexWarning } from "@/lib/crawler/noindex-warning";
+import { getCrawlTags, matchesTagFilter, TAG_FILTERS } from "@/lib/crawler/tag-summary";
 import { INTERRUPTED_MESSAGE, staleCrawlWhere } from "@/lib/crawler/lifecycle";
 import { getDailyTraffic, getPeriodCoverage, getSitePeriodMetrics, getTopKeywords, getTopPages } from "@/lib/seo-metrics";
 import { getAllOpportunities } from "@/lib/seo-opportunities";
@@ -19,6 +20,7 @@ import { ApiError, enumParam, gscPeriodParam, intParam, periodParam } from "./pa
 export type Site = { id: string; domain: string; gscProperty: string | null };
 
 const SEVERITIES: readonly IssueSeverity[] = ["CRITICAL", "WARNING", "INFO"];
+const ISSUE_TYPES = Object.values(IssueType);
 const DEVICES = ["MOBILE", "DESKTOP"] as const;
 const INDEX_STATES = ["INDEXED", "NOT_INDEXED", "UNKNOWN"] as const;
 
@@ -144,16 +146,12 @@ export async function crawls(site: Site, params: URLSearchParams) {
  */
 export async function crawlIssues(site: Site, crawlId: string, params: URLSearchParams) {
   const severity = enumParam(params, "severity", SEVERITIES);
+  const type = enumParam(params, "type", ISSUE_TYPES);
   const limit = intParam(params, "limit", 50, 1, 500);
-  const crawl = await db.crawl.findFirst({
-    where: crawlId === "latest" ? { siteId: site.id, status: "COMPLETED" } : { id: crawlId, siteId: site.id },
-    orderBy: { startedAt: "desc" },
-    select: CRAWL_SELECT,
-  });
-  if (!crawl) throw new ApiError(404, crawlId === "latest" ? "This site has no completed crawl yet" : "Crawl not found");
+  const crawl = await findCrawl(site, crawlId);
   const [counts, issues, noindexPages, noindexWarning] = await Promise.all([
     getVisibleIssues(db, crawl.id, 0),
-    listVisibleIssues(db, { crawlId: crawl.id, severity, limit }),
+    listVisibleIssues(db, { crawlId: crawl.id, severity, type, limit }),
     db.auditPage.count({ where: { crawlId: crawl.id, ...NOINDEX_PAGE } }),
     getNoindexWarning(db, crawl.id),
   ]);
@@ -165,6 +163,45 @@ export async function crawlIssues(site: Site, crawlId: string, params: URLSearch
     noindexPages,
     noindexWarning,
     issues,
+  };
+}
+
+/** One crawl of the site; "latest" is the latest completed crawl. 404 otherwise. */
+async function findCrawl(site: Site, crawlId: string): Promise<CrawlRow> {
+  const crawl = await db.crawl.findFirst({
+    where: crawlId === "latest" ? { siteId: site.id, status: "COMPLETED" } : { id: crawlId, siteId: site.id },
+    orderBy: { startedAt: "desc" },
+    select: CRAWL_SELECT,
+  });
+  if (!crawl) throw new ApiError(404, crawlId === "latest" ? "This site has no completed crawl yet" : "Crawl not found");
+  return crawl;
+}
+
+/**
+ * Structured data and social tags of one crawl's pages: a summary over the
+ * pages that count (fetched and indexable; noindex and broken pages are not
+ * counted), and the pages, in URL order. `filter` keeps the counted pages
+ * with that problem: no_schema, invalid_schema (JSON-LD that does not parse
+ * or a type without its basics), missing_og, missing_og_image,
+ * broken_og_image, missing_twitter_card. `checked` is false for a crawl from
+ * before the tags were read.
+ */
+export async function crawlPages(site: Site, crawlId: string, params: URLSearchParams) {
+  const filter = params.get("filter") || undefined;
+  if (filter && !(TAG_FILTERS as readonly string[]).includes(filter)) {
+    throw new ApiError(400, `filter must be one of ${TAG_FILTERS.join(", ")}`);
+  }
+  const limit = intParam(params, "limit", 100, 1, 2000);
+  const crawl = await findCrawl(site, crawlId);
+  const { summary, pages } = await getCrawlTags(db, crawl.id);
+  const matching = pages.filter((p) => matchesTagFilter(p, filter as (typeof TAG_FILTERS)[number] | undefined));
+  return {
+    site,
+    crawl: (await withStaleAsFailed([crawl]))[0],
+    filter: filter ?? null,
+    summary,
+    matching: matching.length,
+    pages: matching.slice(0, limit),
   };
 }
 

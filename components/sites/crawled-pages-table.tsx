@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { TAGS_FILTERS, type TagsFilter } from "./crawled-pages-filters";
 import {
   MetricTable,
   useTableSort,
@@ -23,6 +24,8 @@ const HEADERS: MetricHeader[] = [
   { label: "Images", align: "right", sortKey: "imagesMissingAlt" },
   { label: "Int. links", align: "right", sortKey: "internalLinks" },
   { label: "Time", align: "right", sortKey: "responseTimeMs" },
+  { label: "Schema" },
+  { label: "Social tags" },
 ];
 
 export interface CrawledPageRowData {
@@ -40,6 +43,47 @@ export interface CrawledPageRowData {
   indexable: boolean;
   /** "meta", "x-robots-tag" or both, comma-joined. */
   noindexSource: string | null;
+  /**
+   * Structured data and social tags; null for a page that does not count
+   * (noindex, broken, a redirect) and on crawls from before they were read.
+   */
+  tags: PageTagFacts | null;
+}
+
+/** What the table shows of a page's structured data and social tags (lib/crawler/tag-summary.ts). */
+export interface PageTagFacts {
+  schemaTypes: string[];
+  /** A JSON-LD block that does not parse, or a type without its basics. */
+  schemaProblem: boolean;
+  /** The Open Graph tags the page lacks. */
+  missingOg: string[];
+  /** Why og:image is not usable, or null. */
+  ogImageNote: string | null;
+  twitterCard: boolean;
+}
+
+
+const TAGS_FILTER_LABELS: Record<TagsFilter, string> = {
+  all: "All",
+  no_schema: "No schema",
+  missing_og: "Missing OG",
+};
+
+/** Mirrors matchesTagFilter in lib/crawler/tag-summary.ts: only scored, fetched pages match. */
+function matchesTags(r: CrawledPageRowData, filter: TagsFilter): boolean {
+  if (filter === "all") return true;
+  if (!r.tags || !r.indexable || r.statusCode < 200 || r.statusCode >= 300) return false;
+  return filter === "no_schema" ? r.tags.schemaTypes.length === 0 : r.tags.missingOg.length > 0;
+}
+
+/** One short line for the Social tags cell. */
+function socialSummary(t: PageTagFacts): { text: string; ok: boolean } {
+  const problems = [
+    ...t.missingOg.map((name) => `no ${name}`),
+    ...(t.ogImageNote ? [`og:image ${t.ogImageNote}`] : []),
+    ...(t.twitterCard ? [] : ["no twitter:card"]),
+  ];
+  return problems.length ? { text: problems.join(", "), ok: false } : { text: "OK", ok: true };
 }
 
 export type IndexFilter = "all" | "indexable" | "noindex";
@@ -95,13 +139,17 @@ export function paginate<T>(filtered: T[], total: number, pageIndex: number) {
 export function CrawledPagesTable({
   rows,
   initialFilter = "all",
+  initialTags = "all",
 }: {
   rows: CrawledPageRowData[];
   /** From ?pages=noindex, the link in the site-wide noindex warning. */
   initialFilter?: IndexFilter;
+  /** From ?tags=no_schema or missing_og, the links in the structured data and social tags panels. */
+  initialTags?: TagsFilter;
 }) {
   const [search, setSearch] = useState("");
   const [indexFilter, setIndexFilter] = useState<IndexFilter>(initialFilter);
+  const [tagsFilter, setTagsFilter] = useState<TagsFilter>(initialTags);
   const [pageIndex, setPageIndex] = useState(0);
   const { sort, toggle } = useTableSort({ key: "contentScore", dir: "desc" });
 
@@ -110,11 +158,14 @@ export function CrawledPagesTable({
     const out = rows.filter(
       (r) =>
         (!deferredSearch || r.url.toLowerCase().includes(deferredSearch)) &&
-        matchesFilter(r, indexFilter)
+        matchesFilter(r, indexFilter) &&
+        matchesTags(r, tagsFilter)
     );
     return sortRows(out, sort);
-  }, [rows, deferredSearch, indexFilter, sort]);
+  }, [rows, deferredSearch, indexFilter, tagsFilter, sort]);
   const noindexCount = useMemo(() => rows.filter(isNoindexRow).length, [rows]);
+  const tagsRead = useMemo(() => rows.some((r) => r.tags !== null), [rows]);
+  // Before the tags were read, or with no page that counts, the filter has nothing to filter.
 
   const { shown, current, pageCount, summary } = paginate(filtered, rows.length, pageIndex);
 
@@ -140,6 +191,18 @@ export function CrawledPagesTable({
             }))}
             onChange={(v) => {
               setIndexFilter(v);
+              setPageIndex(0);
+            }}
+          />
+        )}
+        {tagsRead && (
+          <SegmentedControl
+            label="Tags"
+            size="sm"
+            value={tagsFilter}
+            segments={TAGS_FILTERS.map((f) => ({ value: f, label: TAGS_FILTER_LABELS[f] }))}
+            onChange={(v) => {
+              setTagsFilter(v);
               setPageIndex(0);
             }}
           />
@@ -248,10 +311,42 @@ export function CrawledPagesTable({
               <td className="px-4 py-[11px] text-right font-data text-muted-foreground">
                 {p.responseTimeMs}ms
               </td>
+              <SchemaCell tags={p.tags} />
+              <SocialCell tags={p.tags} />
             </tr>
           ))}
         </MetricTable>
       )}
     </div>
+  );
+}
+
+function SchemaCell({ tags }: { tags: PageTagFacts | null }) {
+  if (!tags) return <td className="px-4 py-[11px] font-data text-[12px] text-muted-foreground">-</td>;
+  const [first, ...rest] = tags.schemaTypes;
+  return (
+    <td
+      className="max-w-[220px] truncate px-4 py-[11px] font-data text-[12px]"
+      title={tags.schemaTypes.length ? tags.schemaTypes.join(", ") : undefined}
+    >
+      {first ? (
+        <span className={tags.schemaProblem ? "text-warning" : "text-text-strong"}>
+          {first}
+          {rest.length > 0 && <span className="text-muted-foreground"> +{rest.length}</span>}
+        </span>
+      ) : (
+        <span className="font-sans text-muted-foreground">None</span>
+      )}
+    </td>
+  );
+}
+
+function SocialCell({ tags }: { tags: PageTagFacts | null }) {
+  if (!tags) return <td className="px-4 py-[11px] font-data text-[12px] text-muted-foreground">-</td>;
+  const { text, ok } = socialSummary(tags);
+  return (
+    <td className="max-w-[260px] truncate px-4 py-[11px] text-[12px]" title={text}>
+      <span className={ok ? "text-success" : "text-muted-foreground"}>{text}</span>
+    </td>
   );
 }

@@ -89,6 +89,36 @@ export const REMEDIATION: Record<string, { title: string; howToFix: string }> = 
     howToFix:
       "Add JSON-LD structured data relevant to the page type (Article, Product, FAQPage, etc.). Validate with Google's Rich Results Test before deploying.",
   },
+  INVALID_JSON_LD: {
+    title: "Invalid JSON-LD",
+    howToFix:
+      "Fix the JSON in the <script type=\"application/ld+json\"> block: a missing comma or quote, a trailing comma, or an unescaped character in a string. Search engines ignore a block that does not parse, so none of its structured data counts. Check it with Google's Rich Results Test or the Schema Markup Validator.",
+  },
+  MISSING_SITE_SCHEMA: {
+    title: "No Organization or WebSite Schema on the Home Page",
+    howToFix:
+      "Add a JSON-LD block to the home page with an Organization (name, url, logo, sameAs links to your profiles) and a WebSite (name, url). Search engines and AI answers use them for your site name, logo and brand facts.",
+  },
+  INCOMPLETE_SCHEMA: {
+    title: "Schema Missing Required Basics",
+    howToFix:
+      "Add the missing properties to the JSON-LD block: Article needs headline; Product needs name plus offers, review or aggregateRating; Organization needs name and url; FAQPage needs mainEntity. Without them the page is not eligible for that rich result.",
+  },
+  MISSING_OG_TAGS: {
+    title: "Missing Open Graph Tags",
+    howToFix:
+      "Add <meta property=\"og:title\">, <meta property=\"og:description\"> and <meta property=\"og:image\"> to the <head>. Chat apps and social networks build link previews from them; without them they guess from the page, or show a bare link.",
+  },
+  INVALID_OG_IMAGE: {
+    title: "Open Graph Image Not Usable",
+    howToFix:
+      "Set og:image to an absolute https:// URL of an image that answers 200 without a login (1200×630 px works on most platforms). Relative paths, protocol-relative URLs and images that redirect to an error are dropped from previews.",
+  },
+  MISSING_TWITTER_CARD: {
+    title: "Missing twitter:card",
+    howToFix:
+      "Add <meta name=\"twitter:card\" content=\"summary_large_image\"> to the <head>. X reads the title, description and image from the Open Graph tags, and twitter:card tells it which card to show; summary_large_image shows the image full width.",
+  },
   SLOW_PAGE: {
     title: "Slow Page Response",
     howToFix:

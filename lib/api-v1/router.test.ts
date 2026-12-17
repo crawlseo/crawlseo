@@ -309,6 +309,54 @@ describe("endpoints", () => {
     expect(r.noindexPages).toBe(4);
   });
 
+  it("crawl issues: type filter, and a type that does not exist is refused", async () => {
+    const r = (await body(await get("/sites/site-a/crawls/latest/issues?type=broken_link"))) as unknown as {
+      total: number;
+      issues: { type: string }[];
+    };
+    expect(r.issues.map((i) => i.type)).toEqual(["BROKEN_LINK"]);
+    expect(r.total).toBe(2);
+    const bad = await get("/sites/site-a/crawls/latest/issues?type=NOPE");
+    expect(bad.status).toBe(400);
+    expect((await body(bad)).error).toMatch(/^type must be one of /);
+  });
+
+  it("crawl pages: structured data and social tags with a summary over the counted pages", async () => {
+    type Pages = {
+      crawl: { id: string };
+      filter: string | null;
+      summary: { checked: boolean; pages: number; structuredData: { withSchema: number; homeHasIdentity: boolean } };
+      matching: number;
+      pages: { url: string; counted: boolean; schemaTypes: string[]; ogImageState: string; missingOg: string[] }[];
+    };
+    const all = (await body(await get("/sites/site-a/crawls/latest/pages"))) as unknown as Pages;
+    expect(all.crawl.id).toBe("crawl-a1");
+    expect(all.summary).toMatchObject({ checked: true, pages: 3, structuredData: { withSchema: 2, homeHasIdentity: true } });
+    expect(all.matching).toBe(4);
+    expect(all.pages.map((p) => p.url)).toEqual([
+      "https://quilltab.app/",
+      "https://quilltab.app/draft",
+      "https://quilltab.app/notes",
+      "https://quilltab.app/pricing",
+    ]);
+    expect(all.pages[1]).toMatchObject({ counted: false });
+
+    const noSchema = (await body(await get("/sites/site-a/crawls/crawl-a1/pages?filter=no_schema"))) as unknown as Pages;
+    expect(noSchema).toMatchObject({ filter: "no_schema", matching: 1 });
+    expect(noSchema.pages.map((p) => p.url)).toEqual(["https://quilltab.app/notes"]);
+
+    const broken = (await body(await get("/sites/site-a/crawls/latest/pages?filter=broken_og_image&limit=1"))) as unknown as Pages;
+    expect(broken.pages).toEqual([expect.objectContaining({ url: "https://quilltab.app/pricing", ogImageState: "broken" })]);
+  });
+
+  it("crawl pages: a bad filter is refused, another user's crawl is not found", async () => {
+    const bad = await get("/sites/site-a/crawls/latest/pages?filter=everything");
+    expect(bad.status).toBe(400);
+    expect((await body(bad)).error).toMatch(/^filter must be one of no_schema/);
+    expect((await get("/sites/site-a/crawls/crawl-b1/pages")).status).toBe(404);
+    expect((await get("/sites/site-b/crawls/latest/pages")).status).toBe(404);
+  });
+
   it("vitals filter by device", async () => {
     const r = (await body(await get("/sites/site-a/vitals?device=desktop"))) as unknown as { reports: { device: string }[] };
     expect(r.reports.map((v) => v.device)).toEqual(["DESKTOP"]);
