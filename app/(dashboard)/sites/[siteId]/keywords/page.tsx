@@ -2,6 +2,9 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { getTopKeywords } from "@/lib/seo-metrics";
+import { getSiteHidden } from "@/lib/hidden-queries";
+import { getDateRange } from "@/lib/date-utils";
+import { HiddenQueriesNote } from "@/components/sites/hidden-queries-note";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SyncButton } from "@/components/sites/sync-button";
@@ -32,7 +35,10 @@ export default async function KeywordsPage({ params }: KeywordsPageProps) {
 
   // Load a wide set so position/impression filters aren't capped to top-by-clicks.
   const days = await getPeriod();
-  const keywords = await getTopKeywords(siteId, days, 1000);
+  const [keywords, hidden] = await Promise.all([
+    getTopKeywords(siteId, days, 1000),
+    getSiteHidden(siteId, getDateRange(days)),
+  ]);
 
   return (
     <div>
@@ -48,6 +54,8 @@ export default async function KeywordsPage({ params }: KeywordsPageProps) {
           </div>
         }
       />
+
+      <HiddenQueriesNote figure={hidden.site} />
 
       {keywords.length === 0 ? (
         <EmptyState

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/data-table";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { formatDay } from "@/lib/format";
+import { formatShare, NOT_AVAILABLE_TEXT } from "@/lib/hidden-queries-core";
 
 const HEADERS: MetricHeader[] = [
   { label: "URL", sortKey: "url", defaultDir: "asc" },
@@ -26,6 +27,7 @@ const HEADERS: MetricHeader[] = [
   { label: "Clicks", align: "right", sortKey: "clicks" },
   { label: "Impressions", align: "right", sortKey: "impressions" },
   { label: "CTR", align: "right", sortKey: "ctr" },
+  { label: "Hidden", align: "right", sortKey: "hiddenShare" },
   { label: "AI clicks", align: "right", sortKey: "aiClicks" },
   { label: "AI impressions", align: "right", sortKey: "aiImpressions" },
 ];
@@ -58,6 +60,12 @@ export interface PageRowData {
   /** Clicks and impressions from AI Overviews and AI Mode in Search; 0 when Google reported none. */
   aiClicks: number;
   aiImpressions: number;
+  /**
+   * Clicks (and impressions) from queries Search Console keeps private:
+   * page rows minus the page's query rows. null: no figure for this page in
+   * the period (not available, or no Search Console row).
+   */
+  hidden: { clicks: number; share: number | null; clamped: boolean; impressions: number | null; impressionShare: number | null } | null;
   /** null: the index status check has not inspected this URL */
   indexState: IndexState | null;
   /** Google's coverageState */
@@ -76,15 +84,36 @@ function indexTitle(r: PageRowData): string | undefined {
 
 const Empty = () => <span className="text-muted-foreground">-</span>;
 
+function hiddenTitle(h: NonNullable<PageRowData["hidden"]>): string {
+  const parts = [`${h.clicks.toLocaleString()} clicks from hidden queries`];
+  if (h.impressions != null) parts.push(`${h.impressions.toLocaleString()} impressions (${formatShare(h.impressionShare)})`);
+  if (h.clamped) parts.push("listed queries add up to more than the page total, shown as 0");
+  return parts.join("; ");
+}
+
+/** Share first (sorts the column), hidden clicks under it. */
+function HiddenCell({ hidden }: { hidden: PageRowData["hidden"] }) {
+  if (!hidden) return <Empty />;
+  return (
+    <span className="inline-flex flex-col items-end whitespace-nowrap leading-tight" title={hiddenTitle(hidden)}>
+      <span className="font-data text-text">{formatShare(hidden.share)}</span>
+      <span className="font-data text-caption text-muted-foreground">{hidden.clicks.toLocaleString()} clicks</span>
+    </span>
+  );
+}
+
 export function PagesTable({
   rows,
   domain,
   indexChecked,
+  hiddenAvailable = true,
 }: {
   rows: PageRowData[];
   domain: string;
   /** When the index status check last ran; null hides its columns and filter. */
   indexChecked: string | null;
+  /** False: the period's data is not complete, so the Hidden column has no figures. */
+  hiddenAvailable?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [position, setPosition] = useState<PositionFilter>("all");
@@ -113,7 +142,11 @@ export function PagesTable({
       if (indexFilter !== "all" && p.indexState !== indexFilter) return false;
       return true;
     });
-    const ranked = out.map((p) => ({ ...p, indexRank: p.indexState ? INDEX_STATES[p.indexState].rank : null }));
+    const ranked = out.map((p) => ({
+      ...p,
+      indexRank: p.indexState ? INDEX_STATES[p.indexState].rank : null,
+      hiddenShare: p.hidden?.share ?? null,
+    }));
     return sortRows(ranked, sort);
   }, [rows, deferredSearch, position, minClicksNum, minImpressionsNum, indexFilter, sort]);
 
@@ -201,7 +234,7 @@ export function PagesTable({
           sort={sort}
           onSort={toggle}
           headers={headers}
-          footer={`Showing ${filtered.length} of ${rows.length} pages · sorted by ${sortLabel(headers, sort)}${indexChecked ? ` · index status checked ${indexChecked}` : ""}`}
+          footer={`Showing ${filtered.length} of ${rows.length} pages · sorted by ${sortLabel(headers, sort)}${indexChecked ? ` · index status checked ${indexChecked}` : ""} · Hidden: share of the page's clicks from queries Search Console keeps private${hiddenAvailable ? "" : `, ${NOT_AVAILABLE_TEXT.toLowerCase()}`}`}
         >
           {filtered.map((page) => {
             const href = page.url.startsWith("http")
@@ -231,6 +264,9 @@ export function PagesTable({
                 </td>
                 <td className="px-4 py-[11px] text-right">
                   {page.ctr == null ? <Empty /> : <CtrCell ctr={page.ctr} />}
+                </td>
+                <td className="px-4 py-[11px] text-right">
+                  <HiddenCell hidden={page.hidden} />
                 </td>
                 <td className="px-4 py-[11px] text-right">
                   <NumCell value={page.aiClicks} />

@@ -28,8 +28,8 @@ describe(`${TOTALS} migration`, () => {
     await db.query(`INSERT INTO "Keyword" ("id", "siteId", "query", "date", "clicks", "impressions") VALUES ('k1', 's1', 'a example', '2026-12-01', 3, 30)`);
   });
 
-  it("is the newest migration in the chain", () => {
-    expect(all.at(-1)).toBe(TOTALS);
+  it("is in the chain", () => {
+    expect(all).toContain(TOTALS);
   });
 
   it("is additive only: no drop, rename, alter of a column, update or delete", () => {

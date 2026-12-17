@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // column, a page that dropped out of the index told from one never in it, and
 // a sitemap URL out of the index listed even with no Search Console row.
 
-const { db, getTopPages, getAiPageMetrics } = vi.hoisted(() => ({
+const { db, getTopPages, getAiPageMetrics, getPagesHidden } = vi.hoisted(() => ({
   db: {
     site: { findUnique: vi.fn() },
     indexStatus: { findMany: vi.fn() },
@@ -13,6 +13,7 @@ const { db, getTopPages, getAiPageMetrics } = vi.hoisted(() => ({
   },
   getTopPages: vi.fn(),
   getAiPageMetrics: vi.fn(),
+  getPagesHidden: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => ({ user: { id: "user-1" } })) }));
@@ -20,6 +21,7 @@ vi.mock("@/lib/db", () => ({ db }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/sites/site-1/pages" }));
 vi.mock("@/lib/seo-metrics", async (orig) => ({ ...(await orig<object>()), getTopPages }));
 vi.mock("@/lib/ai-search-metrics", () => ({ getAiPageMetrics }));
+vi.mock("@/lib/hidden-queries", () => ({ getPagesHidden }));
 vi.mock("@/lib/period-server", () => ({ getPeriod: vi.fn(async () => 28) }));
 vi.mock("@/components/sites/sync-button", () => ({ SyncButton: () => null }));
 vi.mock("@/components/ui/csv-export-button", () => ({ CsvExportButton: () => null }));
@@ -45,6 +47,7 @@ beforeEach(() => {
   db.indexStatusChange.findMany.mockResolvedValue([]);
   getTopPages.mockResolvedValue([page("a", 30), page("unchecked", 20)]);
   getAiPageMetrics.mockResolvedValue(new Map());
+  getPagesHidden.mockResolvedValue({ available: true, byUrl: new Map() });
 });
 
 describe("pages page with index status", () => {
@@ -103,5 +106,43 @@ describe("pages page with Google AI data", () => {
     const unchecked = html.slice(html.indexOf("quilltab.app/unchecked"));
     const row = unchecked.slice(0, unchecked.indexOf("</tr>"));
     expect(row.match(/>0<\/span>/g)).toHaveLength(2);
+  });
+});
+
+describe("pages page with hidden queries", () => {
+  const figure = (total: number, query: number, impressions: [number, number]) => ({
+    available: true,
+    totalClicks: total,
+    queryClicks: query,
+    hiddenClicks: total - query,
+    share: (total - query) / total,
+    clamped: false,
+    impressions: { total: impressions[0], hidden: impressions[0] - impressions[1], share: (impressions[0] - impressions[1]) / impressions[0], clamped: false },
+  });
+
+  it("shows a sortable Hidden column with the share and hidden clicks per page", async () => {
+    getPagesHidden.mockResolvedValue({
+      available: true,
+      byUrl: new Map([
+        ["https://quilltab.app/a", figure(30, 18, [300, 200])],
+        ["https://quilltab.app/unchecked", figure(20, 0, [200, 0])],
+      ]),
+    });
+    const html = await render();
+    expect(html).toContain('title="Sort by Hidden"');
+    expect(html).toContain("40.0%");
+    expect(html).toContain("12 clicks");
+    // A page no visible query lands on: all of its clicks are hidden.
+    expect(html).toContain("100%");
+    expect(html).toContain("20 clicks");
+    expect(html).toContain("12 clicks from hidden queries; 100 impressions (33.3%)");
+    expect(html).not.toContain("Not available for this period");
+  });
+
+  it("says Not available for this period when the period is not complete", async () => {
+    getPagesHidden.mockResolvedValue({ available: false, byUrl: new Map() });
+    const html = await render();
+    expect(html).toContain("not available for this period");
+    expect(html).not.toContain("from hidden queries");
   });
 });

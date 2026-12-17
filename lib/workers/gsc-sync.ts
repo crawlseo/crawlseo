@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { db as defaultDb } from "@/lib/db";
 import {
   fetchDailyTotals,
+  fetchDimensionTotals,
   fetchKeywordDay,
   fetchPageDay,
   gscCall,
@@ -10,7 +11,9 @@ import {
   isFiniteNumber,
   type GscCall,
   type KeywordData,
+  type QuerySums,
   type RawPageRow,
+  type RawSliceRow,
 } from "@/lib/google/gsc-client";
 import {
   addDays,
@@ -45,6 +48,21 @@ import {
  * first run for a property (no complete or partial import yet) is a
  * backfill: detail for BACKFILL_DETAIL_DAYS days, so a 28-day period has a
  * fully covered period before it.
+ *
+ * Hidden (anonymised) queries, OSS-R4 (lib/hidden-queries.ts). Search
+ * Console leaves anonymised queries out of every report with the query
+ * dimension and keeps them in reports without it. So the sync also stores:
+ * - per day, the sum of the query rows (GscDailyTotal.queryClicks), in total
+ *   and per page, device and country (GscQuerySlice), set only when that
+ *   day's query rows were paged through in full: a row we failed to fetch
+ *   looks exactly like an anonymised one, so a capped, rejected or failed
+ *   day is recorded as incomplete (null) instead;
+ * - device-only and country-only totals per day (GscDimensionTotal): two
+ *   requests a run for the whole detail range;
+ * - whether the day's Page rows are complete (GscDailyTotal.pagesComplete).
+ * The import records whether every day's query rows were complete. The first
+ * run that records this (no earlier import has queryComplete set) backfills
+ * BACKFILL_DETAIL_DAYS, so the period before is available too.
  */
 
 /** Days of totals each run asks for: two 90-day periods and a few days of slack. One request. */
@@ -85,6 +103,10 @@ export interface SyncResult {
   daysTruncated: number;
   daysFailed: number;
   rowsRejected: number;
+  /** Detail days whose query rows were not complete: no hidden share for them. */
+  queryDaysIncomplete: number;
+  /** The device-only and country-only totals of the detail range were saved. */
+  slicesComplete: boolean;
   /** Why days were not saved: the first reason, in plain words. */
   failureReason?: string;
   error?: string;
@@ -153,6 +175,8 @@ function emptyResult(backfill: boolean): SyncResult {
     daysTruncated: 0,
     daysFailed: 0,
     rowsRejected: 0,
+    queryDaysIncomplete: 0,
+    slicesComplete: false,
   };
 }
 
@@ -273,7 +297,8 @@ async function writePageDay(
   const date = gscDate(day);
   const flag = db.gscDailyTotal.updateMany({
     where: { siteId, date },
-    data: { pagesTruncated: truncated, detailImportedAt: now },
+    // Complete only when the day was replaced: every row fetched, checked and saved.
+    data: { pagesTruncated: truncated, pagesComplete: replace, detailImportedAt: now },
   });
   if (replace) {
     await db.$transaction([
@@ -303,7 +328,20 @@ async function writePageDay(
   ]);
 }
 
-/** As writePageDay, for Keyword rows. */
+/** The query sums of a day as GscQuerySlice rows. */
+function sliceRows(siteId: string, date: Date, sums: QuerySums) {
+  const out: { siteId: string; date: Date; dimension: string; key: string; clicks: number; impressions: number }[] = [];
+  for (const dimension of ["page", "device", "country"] as const) {
+    for (const [key, s] of sums[dimension]) out.push({ siteId, date, dimension, key, clicks: s.clicks, impressions: s.impressions });
+  }
+  return out;
+}
+
+/**
+ * As writePageDay, for Keyword rows. In the same transaction it records the
+ * day's query sums when the day is replaced (every query row fetched and
+ * checked), and clears them otherwise: an incomplete day has no hidden share.
+ */
 async function writeKeywordDay(
   db: PrismaClient,
   siteId: string,
@@ -311,13 +349,23 @@ async function writeKeywordDay(
   rows: KeywordData[],
   replace: boolean,
   truncated: boolean,
+  sums: QuerySums,
   now: Date
 ): Promise<void> {
   const date = gscDate(day);
   const flag = db.gscDailyTotal.updateMany({
     where: { siteId, date },
-    data: { keywordsTruncated: truncated, detailImportedAt: now },
+    data: {
+      keywordsTruncated: truncated,
+      detailImportedAt: now,
+      queryClicks: replace ? sums.total.clicks : null,
+      queryImpressions: replace ? sums.total.impressions : null,
+    },
   });
+  const slices = [
+    db.gscQuerySlice.deleteMany({ where: { siteId, date } }),
+    ...(replace ? chunks(sliceRows(siteId, date, sums)).map((batch) => db.gscQuerySlice.createMany({ data: batch })) : []),
+  ];
   const columns = (r: KeywordData) => ({
     clicks: r.clicks,
     impressions: r.impressions,
@@ -333,6 +381,7 @@ async function writeKeywordDay(
       ...chunks(rows).map((batch) =>
         db.keyword.createMany({ data: batch.map((r) => ({ siteId, date, query: r.query, ...columns(r) })) })
       ),
+      ...slices,
       flag,
     ]);
     return;
@@ -356,8 +405,57 @@ async function writeKeywordDay(
           "country" = EXCLUDED."country"
       `;
     }),
+    ...slices,
     flag,
   ]);
+}
+
+type SliceRowOk = { dimension: string; key: string; day: string; clicks: number; impressions: number };
+
+function checkSlice(row: RawSliceRow, dimension: string, start: string, end: string): SliceRowOk | null {
+  if (typeof row.key !== "string" || !row.key || !isGscDay(row.date) || row.date < start || row.date > end) return null;
+  if (!isCount(row.clicks) || !isCount(row.impressions)) return null;
+  return { dimension, key: row.key, day: row.date, clicks: row.clicks, impressions: row.impressions };
+}
+
+/**
+ * Device-only and country-only totals for the detail range: fetched in full
+ * and checked, then the range's old rows are replaced and its days marked
+ * complete, in one transaction. Throws (nothing written) when a request
+ * fails or a row cannot be read, so a partial answer is never stored.
+ */
+async function syncSlices(
+  db: PrismaClient,
+  call: GscCall,
+  siteId: string,
+  start: string,
+  end: string
+): Promise<{ fetched: number; written: number }> {
+  const [devices, countries] = await Promise.all([
+    fetchDimensionTotals(call, start, end, "device"),
+    fetchDimensionTotals(call, start, end, "country"),
+  ]);
+  const raw = [
+    ...devices.rows.map((r) => ({ r, dimension: "device" })),
+    ...countries.rows.map((r) => ({ r, dimension: "country" })),
+  ];
+  const checked = raw.map(({ r, dimension }) => checkSlice(r, dimension, start, end));
+  const valid = checked.filter((r): r is SliceRowOk => r !== null);
+  const { rows, dropped } = dedupe(valid, (r) => `${r.dimension}\u0000${r.key}\u0000${r.day}`);
+  if (valid.length !== checked.length || dropped > 0) {
+    throw new Error(`Search Console sent ${checked.length - valid.length + dropped} unreadable device or country rows`);
+  }
+  const range = { gte: gscDate(start), lte: gscDate(end) };
+  await db.$transaction([
+    db.gscDimensionTotal.deleteMany({ where: { siteId, date: range } }),
+    ...chunks(rows).map((batch) =>
+      db.gscDimensionTotal.createMany({
+        data: batch.map((r) => ({ siteId, date: gscDate(r.day), dimension: r.dimension, key: r.key, clicks: r.clicks, impressions: r.impressions })),
+      })
+    ),
+    db.gscDailyTotal.updateMany({ where: { siteId, date: range }, data: { slicesComplete: true } }),
+  ]);
+  return { fetched: raw.length, written: rows.length };
 }
 
 type DayOutcome = {
@@ -368,6 +466,8 @@ type DayOutcome = {
   pagesWritten: number;
   keywordsWritten: number;
   rejected: number;
+  /** The day's query rows were all fetched, checked and saved: its hidden share is known. */
+  queryComplete: boolean;
   reason?: string;
 };
 
@@ -384,7 +484,7 @@ async function syncDay(
   write: <T>(fn: () => Promise<T>) => Promise<T>,
   now: Date
 ): Promise<DayOutcome> {
-  const out: DayOutcome = { day, ok: true, truncated: false, fetched: 0, pagesWritten: 0, keywordsWritten: 0, rejected: 0 };
+  const out: DayOutcome = { day, ok: true, truncated: false, fetched: 0, pagesWritten: 0, keywordsWritten: 0, rejected: 0, queryComplete: false };
   const fail = (err: unknown) => {
     if (call.signal?.aborted) throw err;
     out.ok = false;
@@ -416,14 +516,15 @@ async function syncDay(
   if (keywords.status === "rejected") {
     fail(keywords.reason);
   } else {
-    const { rows, truncated, rejected } = keywords.value;
+    const { rows, truncated, rejected, sums } = keywords.value;
     out.fetched += rows.length + rejected;
     out.truncated ||= truncated;
     out.rejected += rejected;
     const replace = !truncated && rejected === 0;
     try {
-      await write(() => writeKeywordDay(db, siteId, day, rows, replace, truncated, now));
+      await write(() => writeKeywordDay(db, siteId, day, rows, replace, truncated, sums, now));
       out.keywordsWritten = rows.length;
+      out.queryComplete = replace;
     } catch (err) {
       out.rejected += rows.length;
       fail(err);
@@ -469,6 +570,15 @@ export async function runGSCSync(
     select: { id: true },
   });
   const backfill = !done;
+  // The first run that records query completeness fetches the backfill range
+  // of detail too, so the hidden share has a period to compare with.
+  const queryTracked = done
+    ? await db.gscImport.findFirst({
+        where: { siteId, property: gscProperty, status: { in: ["complete", "partial"] }, queryComplete: { not: null } },
+        select: { id: true },
+      })
+    : null;
+  const detailBackfill = backfill || !queryTracked;
   const call = await gscCall(userId, gscProperty, { signal: opts.signal, fetchImpl: opts.fetchImpl });
 
   const record = await db.gscImport.create({
@@ -487,7 +597,7 @@ export async function runGSCSync(
   let rowsFetched = 0;
   let rowsWritten = 0;
 
-  console.log(`[GSC Sync] site ${siteId}: totals ${totalsStart} to ${totalsEnd}${backfill ? " (backfill)" : ""}`);
+  console.log(`[GSC Sync] site ${siteId}: totals ${totalsStart} to ${totalsEnd}${backfill ? " (backfill)" : detailBackfill ? " (hidden queries backfill)" : ""}`);
 
   try {
     // 1. Property totals.
@@ -521,10 +631,28 @@ export async function runGSCSync(
     result.daysEmpty = totalDays.filter((d) => d.impressions === 0).length;
 
     // 2. Page and Keyword detail, newest day first, so a run cut short by the deadline keeps the days that matter most.
-    const detailDays = finalDays.slice(-(backfill ? BACKFILL_DETAIL_DAYS : DETAIL_DAYS));
+    const detailDays = finalDays.slice(-(detailBackfill ? BACKFILL_DETAIL_DAYS : DETAIL_DAYS));
     result.startDate = detailDays[0] ?? "";
     result.endDate = detailDays.at(-1) ?? "";
     result.daysTotal = detailDays.length;
+
+    // 3. Device-only and country-only totals of the detail range: two requests.
+    let slicesReason: string | undefined;
+    if (detailDays.length > 0) {
+      if (opts.deadline && Date.now() > opts.deadline - DEADLINE_MARGIN_MS) {
+        slicesReason = "the job ran out of time; the next sync fetches it";
+      } else {
+        try {
+          const slices = await syncSlices(db, call, siteId, result.startDate, result.endDate);
+          rowsFetched += slices.fetched;
+          rowsWritten += slices.written;
+          result.slicesComplete = true;
+        } catch (err) {
+          if (call.signal?.aborted) throw err;
+          slicesReason = `device and country totals: ${reasonOf(err)}`;
+        }
+      }
+    }
 
     // Writes go one at a time: each is a transaction, and they should not wait on each other for a connection.
     let chain: Promise<unknown> = Promise.resolve();
@@ -536,12 +664,13 @@ export async function runGSCSync(
 
     const outcomes = await mapLimit([...detailDays].reverse(), DETAIL_CONCURRENCY, async (day): Promise<DayOutcome> => {
       if (opts.deadline && Date.now() > opts.deadline - DEADLINE_MARGIN_MS) {
-        return { day, ok: false, truncated: false, fetched: 0, pagesWritten: 0, keywordsWritten: 0, rejected: 0, reason: "the job ran out of time; the next sync fetches it" };
+        return { day, ok: false, truncated: false, fetched: 0, pagesWritten: 0, keywordsWritten: 0, rejected: 0, queryComplete: false, reason: "the job ran out of time; the next sync fetches it" };
       }
       const total = byDay.get(day);
       if (!badDays.has(day) && (!total || total.impressions === 0)) {
         // Google verified no impressions that day: nothing to fetch, and old detail is left as it was.
-        return { day, ok: true, truncated: false, fetched: 0, pagesWritten: 0, keywordsWritten: 0, rejected: 0 };
+        // Nothing is hidden on a day without impressions, so its hidden share is known.
+        return { day, ok: true, truncated: false, fetched: 0, pagesWritten: 0, keywordsWritten: 0, rejected: 0, queryComplete: true };
       }
       return syncDay(db, call, siteId, day, write, now);
     });
@@ -553,6 +682,7 @@ export async function runGSCSync(
       result.keywordsInserted += o.keywordsWritten;
       result.rowsRejected += o.rejected;
       if (o.truncated) result.daysTruncated++;
+      if (!o.queryComplete) result.queryDaysIncomplete++;
       if (o.ok) result.daysImported++;
       else {
         result.daysFailed++;
@@ -560,10 +690,11 @@ export async function runGSCSync(
       }
     }
 
-    result.status = result.daysFailed > 0 || badDays.size > 0 ? "partial" : "complete";
+    result.status = result.daysFailed > 0 || badDays.size > 0 || slicesReason ? "partial" : "complete";
     if (!result.failureReason && badDays.size > 0) {
       result.failureReason = `Search Console sent unreadable totals for ${badDays.size} days`;
     }
+    result.failureReason ??= slicesReason;
 
     await db.gscImport.update({
       where: { id: record.id },
@@ -577,6 +708,9 @@ export async function runGSCSync(
         rowsFetched,
         rowsWritten,
         rowsRejected: result.rowsRejected,
+        queryComplete: result.queryDaysIncomplete === 0,
+        queryDaysIncomplete: result.queryDaysIncomplete,
+        slicesComplete: result.slicesComplete,
         error: result.failureReason ?? null,
         finishedAt: new Date(),
       },
@@ -585,7 +719,8 @@ export async function runGSCSync(
     console.log(
       `[GSC Sync] site ${siteId}: ${result.status}, ${result.daysWithTotals} days of totals, ` +
         `${result.daysImported}/${result.daysTotal} days of detail (${result.daysTruncated} truncated, ${result.daysFailed} not saved), ` +
-        `${result.pagesInserted} page rows, ${result.keywordsInserted} keyword rows, ${result.rowsRejected} rejected`
+        `${result.pagesInserted} page rows, ${result.keywordsInserted} keyword rows, ${result.rowsRejected} rejected, ` +
+        `${result.queryDaysIncomplete} days without complete query rows, device and country totals ${result.slicesComplete ? "saved" : "not saved"}`
     );
     return result;
   } catch (err) {

@@ -7,6 +7,7 @@ import { DashboardMetrics } from "@/components/dashboard/metrics";
 import { TrafficChart } from "@/components/dashboard/traffic-chart";
 import { TopKeywords } from "@/components/dashboard/top-keywords";
 import { AiSearchCard } from "@/components/dashboard/ai-search-card";
+import { HiddenQueriesCard } from "@/components/dashboard/hidden-queries-card";
 import { Page } from "@/components/ui/page";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -110,6 +111,7 @@ export default async function SiteOverviewPage({ params }: SitePageProps) {
         <div className="flex flex-col gap-section">
           <DashboardMetrics siteId={siteId} days={days} />
           <TrafficChart siteId={siteId} days={days} />
+          {site.gscProperty && <HiddenQueriesCard siteId={siteId} days={days} />}
           {site.gscProperty && <AiSearchCard siteId={siteId} days={days} />}
 
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
