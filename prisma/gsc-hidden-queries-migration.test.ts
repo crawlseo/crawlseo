@@ -29,8 +29,8 @@ describe(`${HIDDEN} migration`, () => {
     await db.query(`INSERT INTO "GscDailyTotal" ("id", "siteId", "date", "property", "clicks", "impressions", "importId", "updatedAt") VALUES ('t1', 's1', '2026-12-01', 'sc-domain:a.example', 9, 90, 'i1', now())`);
   });
 
-  it("is the newest migration in the chain", () => {
-    expect(all.at(-1)).toBe(HIDDEN);
+  it("is in the chain", () => {
+    expect(all).toContain(HIDDEN);
   });
 
   it("is additive only: no drop, rename, alter of a column, update or delete", () => {

@@ -9,6 +9,18 @@ import { REMEDIATION } from "./remediation";
 import { countVisibleIssues } from "./issue-filter";
 import { noindexSources } from "./noindex";
 import { captureHeaderLines } from "./raw-headers";
+import { decodeEntities, parseAttrs, tagsNamed } from "./html-tags";
+import { hasSiteIdentity, parseStructuredData, type StructuredData } from "./structured-data";
+import {
+  checkOgImages,
+  describeImageCheck,
+  isAbsoluteImageUrl,
+  isBrokenImage,
+  missingOgTags,
+  parseSocialTags,
+  type ImageCheck,
+  type SocialTags,
+} from "./social-tags";
 import {
   LLMS_MAX_BYTES,
   classifyLlms,
@@ -124,6 +136,12 @@ export type PageSnapshot = {
   noindexSource: string | null;
   /** The X-Robots-Tag response header lines, as received, one per line. */
   xRobotsTag: string | null;
+  /** JSON-LD blocks and schema types (structured-data.ts). */
+  structuredData: StructuredData;
+  /** Open Graph and twitter:card tags (social-tags.ts). */
+  socialTags: SocialTags;
+  /** What the request for og:image found; null when it was not requested. Set after the crawl loop. */
+  ogImageCheck?: ImageCheck | null;
 };
 
 /* ------------------------------------------------------------------ */
@@ -316,56 +334,6 @@ function extractTag(html: string, re: RegExp): string | null {
   return m?.[1]?.trim() || null;
 }
 
-/*
- * HTML5 allows three attribute value syntaxes: "double quoted", 'single
- * quoted', and unquoted. Minifiers drop the quotes whenever the value has no
- * spaces, so a real page can serve `<meta content="Some text" name=description>`
- * — `content` keeps its quotes because the value has spaces, `name` loses them.
- * A pattern that only knows the quoted form reports that tag as missing.
- *
- * One attribute: a name, optionally followed by a value in any of the three
- * syntaxes HTML5 allows — "double quoted", 'single quoted', or unquoted. An
- * unquoted value ends only at whitespace or `>`, so query strings survive
- * (`href=/search?q=shoes&page=2`).
- */
-const ATTR_RE = /([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g;
-
-/** Strips the surrounding quotes from a raw attribute value, if any. */
-function unquote(raw: string): string {
-  const q = raw[0];
-  return (q === '"' || q === "'") && raw.length > 1 && raw.endsWith(q)
-    ? raw.slice(1, -1)
-    : raw;
-}
-
-/**
- * Attributes of one tag, lower-cased names, first occurrence winning (browsers
- * ignore later duplicates).
- *
- * Parsed positionally in a single pass rather than searched for by name: a
- * name search matches text inside ANOTHER attribute's value, so
- * `<a onclick="go('href=/tracker')" href="/real">` would yield `/tracker`.
- * Accepts a whole tag or a bare attribute list.
- */
-function parseAttrs(tag: string): Map<string, string> {
-  const body = tag.replace(/^<[^\s/>]*/, "").replace(/\/?>$/, "");
-  const out = new Map<string, string>();
-  for (const m of body.matchAll(ATTR_RE)) {
-    const name = m[1].toLowerCase();
-    if (!out.has(name)) out.set(name, m[2] === undefined ? "" : unquote(m[2]));
-  }
-  return out;
-}
-
-/**
- * Every `<tag …>` in the document. The alternation lets a quoted value contain
- * `>`, which is legal (`<meta content="Before > After" …>`); a plain `[^>]*`
- * envelope would cut the tag in half there and lose the later attributes.
- */
-function tagsNamed(html: string, tag: string): string[] {
-  return html.match(new RegExp(`<${tag}\\b(?:[^>"']|"[^"]*"|'[^']*')*>`, "gi")) ?? [];
-}
-
 /**
  * Value of `attrName` on the first `<tag>` whose `name` attribute is `value`.
  * Keeps scanning when a matching tag has no `attrName`, so an empty
@@ -385,15 +353,6 @@ function tagAttr(
     if (found) return found;
   }
   return null;
-}
-
-function decodeEntities(s: string): string {
-  return s
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
 }
 
 function stripTags(html: string): string {
@@ -439,6 +398,9 @@ export function parseHtml(
 
   // robots meta
   const robotsMeta = tagAttr(html, "meta", "name", "robots", "content");
+
+  const structuredData = parseStructuredData(html);
+  const socialTags = parseSocialTags(html);
 
   const hasSchema =
     /application\/ld\+json/i.test(html) ||
@@ -559,6 +521,8 @@ export function parseHtml(
     indexable,
     noindexSource: sources.length ? sources.join(", ") : null,
     xRobotsTag: xRobotsTagLines.length ? xRobotsTagLines.join("\n") : null,
+    structuredData,
+    socialTags,
   };
 }
 
@@ -868,6 +832,33 @@ async function fetchLlmsFile(url: string, hooks: HopHooks): Promise<LlmsFile> {
   }
 }
 
+/**
+ * One og:image request through the same path as any page: robots.txt of the
+ * image's host, pacing, MAX_REDIRECTS and timeouts from `hooks`. The status
+ * is read from the headers and the body is not downloaded. Throws only when
+ * the crawl's signal aborts.
+ */
+export async function probeImage(url: string, hooks: HopHooks): Promise<ImageCheck> {
+  let r: PublicResponse;
+  try {
+    r = await fetchPublic(url, { "User-Agent": USER_AGENT, Accept: "image/*, */*;q=0.8" }, hooks);
+  } catch (err) {
+    if (hooks.signal?.aborted) throw err;
+    if (err instanceof RobotsBlockedError) return { skipped: "robots.txt" };
+    if (err instanceof CrawlDelayStopError) return { skipped: "time limit" };
+    if (err instanceof TooManyRedirectsError) return { error: "too many redirects" };
+    if (err instanceof FetchTimeoutError) return { error: "timed out" };
+    if (err instanceof BlockedAddressError) return { error: "its host resolves to a private or reserved address" };
+    return { error: "network error" };
+  }
+  try {
+    await r.res.body?.cancel().catch(() => {});
+    return { status: r.res.status };
+  } finally {
+    r.done();
+  }
+}
+
 function parseSitemapUrls(xml: string, base: string): string[] {
   const out: string[] = [];
   for (const loc of parseSitemapLocs(xml)) {
@@ -892,7 +883,23 @@ export function isAudited(page: Pick<PageSnapshot, "indexable" | "statusCode">):
   return page.indexable || page.statusCode >= 400;
 }
 
-export function issuesFromPage(page: PageSnapshot, _seedOrigin: string): IssueInput[] {
+/**
+ * The home page of a crawl: the page the seed URL led to, or the root path of
+ * the site's host.
+ */
+export function isHomePage(url: string): boolean {
+  try {
+    return new URL(url).pathname === "/";
+  } catch {
+    return false;
+  }
+}
+
+export function issuesFromPage(
+  page: PageSnapshot,
+  _seedOrigin: string,
+  opts: { isHome?: boolean } = {}
+): IssueInput[] {
   const issues: IssueInput[] = [];
   const { url } = page;
 
@@ -1001,6 +1008,9 @@ export function issuesFromPage(page: PageSnapshot, _seedOrigin: string): IssueIn
     });
   }
 
+  issues.push(...structuredDataIssues(page, opts.isHome ?? isHomePage(url)));
+  issues.push(...socialTagIssues(page));
+
   if (page.loadMs > 3000) {
     issues.push({
       url,
@@ -1024,12 +1034,156 @@ export function issuesFromPage(page: PageSnapshot, _seedOrigin: string): IssueIn
   return issues;
 }
 
+function remediation(type: IssueType): { howToFix?: string } {
+  const r = REMEDIATION[type];
+  return r ? { howToFix: r.howToFix } : {};
+}
+
+function listAnd(items: string[]): string {
+  return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** Issues from a page's JSON-LD: blocks that do not parse, types without their basics, a home page without identity. */
+export function structuredDataIssues(page: PageSnapshot, isHome: boolean): IssueInput[] {
+  const issues: IssueInput[] = [];
+  const { url, structuredData: sd } = page;
+
+  if (sd.errors.length > 0) {
+    const first = sd.errors[0];
+    const which = sd.blocks > 1 ? `JSON-LD block ${first.block} of ${sd.blocks}` : "The JSON-LD block";
+    const more = sd.errors.length > 1 ? ` (${sd.errors.length} blocks do not parse)` : "";
+    issues.push({
+      url,
+      type: "INVALID_JSON_LD",
+      severity: "WARNING",
+      message: `${which} does not parse: ${first.message}${more}`,
+      details: { errors: sd.errors, blocks: sd.blocks, ...remediation("INVALID_JSON_LD") },
+    });
+  }
+
+  if (sd.incomplete.length > 0) {
+    issues.push({
+      url,
+      type: "INCOMPLETE_SCHEMA",
+      severity: "WARNING",
+      message: sd.incomplete.map((e) => `${e.type} schema is missing ${listAnd(e.missing)}`).join("; "),
+      details: { incomplete: sd.incomplete, ...remediation("INCOMPLETE_SCHEMA") },
+    });
+  }
+
+  if (isHome && !hasSiteIdentity(sd.types)) {
+    issues.push({
+      url,
+      type: "MISSING_SITE_SCHEMA",
+      severity: "WARNING",
+      message: sd.types.length
+        ? `Home page has no Organization or WebSite schema (found: ${sd.types.join(", ")})`
+        : "Home page has no Organization or WebSite schema",
+      details: { types: sd.types, ...remediation("MISSING_SITE_SCHEMA") },
+    });
+  }
+
+  return issues;
+}
+
+/**
+ * Issues from a page's social tags that need no request: missing Open Graph
+ * tags, an og:image that is not an absolute URL, no twitter:card. An og:image
+ * that does not answer 200 is found after the crawl loop (ogImageIssue).
+ */
+export function socialTagIssues(page: PageSnapshot): IssueInput[] {
+  const issues: IssueInput[] = [];
+  const { url, socialTags: tags } = page;
+
+  const missing = missingOgTags(tags);
+  if (missing.length > 0) {
+    issues.push({
+      url,
+      type: "MISSING_OG_TAGS",
+      severity: "INFO",
+      message: `Missing ${listAnd(missing)}`,
+      details: { missing, ...remediation("MISSING_OG_TAGS") },
+    });
+  }
+
+  if (tags.ogImage && !isAbsoluteImageUrl(tags.ogImage)) {
+    issues.push({
+      url,
+      type: "INVALID_OG_IMAGE",
+      severity: "INFO",
+      message: `og:image is not an absolute URL: ${tags.ogImage.slice(0, 300)}`,
+      details: { ogImage: tags.ogImage, reason: "not_absolute", ...remediation("INVALID_OG_IMAGE") },
+    });
+  }
+
+  if (!tags.twitterCard) {
+    issues.push({
+      url,
+      type: "MISSING_TWITTER_CARD",
+      severity: "INFO",
+      message: "Missing twitter:card",
+      details: remediation("MISSING_TWITTER_CARD"),
+    });
+  }
+
+  return issues;
+}
+
+/** The issue for an og:image the check found broken (non-200 or not fetched), or null. */
+export function ogImageIssue(page: PageSnapshot): IssueInput | null {
+  const check = page.ogImageCheck;
+  const image = page.socialTags.ogImage;
+  if (!image || !isBrokenImage(check)) return null;
+  return {
+    url: page.url,
+    type: "INVALID_OG_IMAGE",
+    severity: "INFO",
+    message: `og:image ${describeImageCheck(check)}: ${image.slice(0, 300)}`,
+    details: {
+      ogImage: image,
+      reason: "status" in check ? "http_status" : "fetch_failed",
+      ...check,
+      ...remediation("INVALID_OG_IMAGE"),
+    },
+  };
+}
+
+/**
+ * Issue types that never move the health score: the llms.txt check, and the
+ * social tags, which shape link previews, not search. They are still listed
+ * and counted as issues.
+ */
+const UNSCORED_TYPES: ReadonlySet<IssueType> = new Set<IssueType>([
+  "LLMS_TXT_INVALID",
+  "LLMS_TXT_INCOMPLETE",
+  "LLMS_FULL_DUPLICATE",
+  "MISSING_OG_TAGS",
+  "INVALID_OG_IMAGE",
+  "MISSING_TWITTER_CARD",
+]);
+
+export function countsInHealthScore(type: IssueType): boolean {
+  return !UNSCORED_TYPES.has(type);
+}
+
+const SEVERITY_ORDER: Record<IssueSeverity, number> = { CRITICAL: 0, WARNING: 1, INFO: 2 };
+
+/**
+ * The issues a crawl stores, at most `limit`: the most severe first, so a
+ * site with many INFO findings never pushes a broken page or a duplicate
+ * title out of the list. The sort is stable: within a severity, crawl order.
+ */
+export function issuesToStore(issues: IssueInput[], limit: number): IssueInput[] {
+  if (issues.length <= limit) return issues;
+  return [...issues].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]).slice(0, limit);
+}
+
 export function computeHealthScore(issues: IssueInput[], pagesFound: number): number {
   if (pagesFound === 0) return 0;
   let score = 100;
   for (const issue of issues) {
-    // The llms.txt check is information only and never moves the score.
-    if (issue.type.startsWith("LLMS_")) continue;
+    // Information only (llms.txt, social tags): never moves the score.
+    if (!countsInHealthScore(issue.type)) continue;
     if (issue.severity === "CRITICAL") score -= 8;
     else if (issue.severity === "WARNING") score -= 3;
     else score -= 1;
@@ -1457,7 +1611,7 @@ async function executeCrawl(
 
       pages.push(page);
       allLinks.push(...page.links);
-      issues.push(...issuesFromPage(page, origin));
+      issues.push(...issuesFromPage(page, origin, { isHome: url === seedUrl || isHomePage(page.url) }));
 
       // Enqueue discovered internal links
       for (const link of page.internalOutlinks) {
@@ -1477,6 +1631,33 @@ async function executeCrawl(
 
   // Pages whose findings count; noindex pages are listed, not audited (#105).
   const audited = pages.filter(isAudited);
+
+  /* ---- og:image check ---- */
+  // One request per distinct absolute og:image of an audited page, through
+  // the same path as a page: robots.txt of the image's host, Crawl-delay,
+  // redirects, timeouts and the crawl's time limit.
+  const withImage = audited.filter(
+    (p) => p.statusCode >= 200 && p.statusCode < 300 && p.socialTags.ogImage && isAbsoluteImageUrl(p.socialTags.ogImage)
+  );
+  if (withImage.length > 0) {
+    signal?.throwIfAborted();
+    const checks = await checkOgImages(
+      withImage.map((p) => p.socialTags.ogImage!),
+      async (imageUrl) => {
+        try {
+          return await probeImage(imageUrl, hooks);
+        } finally {
+          await recordProgress(pages.length);
+        }
+      },
+      () => Date.now() >= deadline
+    );
+    for (const p of withImage) {
+      p.ogImageCheck = checks.get(p.socialTags.ogImage!) ?? null;
+      const issue = ogImageIssue(p);
+      if (issue) issues.push(issue);
+    }
+  }
   const noindexPages = pages.length - audited.length;
 
   /* ---- Duplicate titles / descriptions ---- */
@@ -1614,6 +1795,13 @@ async function executeCrawl(
           indexable: p.indexable,
           noindexSource: p.noindexSource,
           xRobotsTag: p.xRobotsTag,
+          schemaTypes: p.structuredData.types,
+          structuredData: {
+            blocks: p.structuredData.blocks,
+            errors: p.structuredData.errors,
+            incomplete: p.structuredData.incomplete,
+          },
+          socialTags: { ...p.socialTags, ogImageCheck: p.ogImageCheck ?? null },
         })),
       });
     }
@@ -1642,7 +1830,7 @@ async function executeCrawl(
   }
 
   /* ---- Persist CrawlIssue records ---- */
-  const toSave = issues.slice(0, 1000);
+  const toSave = issuesToStore(issues, 1000);
   if (toSave.length) {
     await db.crawlIssue.createMany({
       data: toSave.map((i) => ({

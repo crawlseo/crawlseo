@@ -18,6 +18,7 @@ import {
   formatIndexStatus,
   formatKeywords,
   formatOpportunities,
+  formatPageTags,
   formatPages,
   formatSavedKeywords,
   formatSiteOverview,
@@ -77,6 +78,7 @@ export const TOOL_NAMES = [
   "get_saved_keywords",
   "inspect_url",
   "get_index_status",
+  "get_page_tags",
 ] as const;
 
 export function registerTools(server: McpServer, api: ApiClient): void {
@@ -222,20 +224,25 @@ export function registerTools(server: McpServer, api: ApiClient): void {
     {
       title: "Crawl issues",
       description:
-        "Issues a crawl found on a site (broken links, missing titles, slow pages and more), with counts per severity. noindex pages are crawled but have no issues and do not count toward the health score; the result says how many there were. Defaults to the latest completed crawl.",
+        "Issues a crawl found on a site (broken links, missing titles, slow pages, invalid or incomplete structured data, missing Open Graph tags and more), with counts per severity. noindex pages are crawled but have no issues and do not count toward the health score; the result says how many there were. Defaults to the latest completed crawl.",
       inputSchema: {
         siteId,
         crawlId: z.string().optional().describe("A crawl ID from list_crawls. Default: the latest completed crawl"),
         severity: z.enum(["CRITICAL", "WARNING", "INFO"]).optional().describe("Only this severity"),
+        type: z
+          .string()
+          .regex(/^[A-Z_]+$/, "An issue type such as MISSING_OG_TAGS")
+          .optional()
+          .describe("Only this issue type, e.g. BROKEN_LINK, INVALID_JSON_LD, INCOMPLETE_SCHEMA, MISSING_SITE_SCHEMA, MISSING_OG_TAGS, INVALID_OG_IMAGE, MISSING_TWITTER_CARD"),
         limit: z.number().int().min(1).max(500).optional().default(50).describe("Most issues to return (default 50)"),
       },
       annotations: READ_ONLY,
     },
-    ({ siteId, crawlId, severity, limit }) =>
+    ({ siteId, crawlId, severity, type, limit }) =>
       run(async () => {
         const r = await api.get<Parameters<typeof formatCrawlIssues>[0]>(
           `/sites/${encodeURIComponent(siteId)}/crawls/${encodeURIComponent(crawlId || "latest")}/issues`,
-          { severity, limit }
+          { severity, type, limit }
         );
         return formatCrawlIssues(r);
       })
@@ -400,6 +407,33 @@ export function registerTools(server: McpServer, api: ApiClient): void {
       run(async () => {
         const r = await api.get<Parameters<typeof formatIndexStatus>[0]>(`/sites/${encodeURIComponent(siteId)}/index-status`, { state, limit });
         return formatIndexStatus(r);
+      })
+  );
+
+  server.registerTool(
+    "get_page_tags",
+    {
+      title: "Structured data and social tags",
+      description:
+        "Structured data (JSON-LD and microdata schema types, JSON-LD that does not parse, types missing their required basics) and social tags (og:title, og:description, og:image and whether it loads, twitter:card) of the pages a crawl fetched, with a summary: pages per schema type, pages without schema, whether the home page has Organization or WebSite schema, pages missing Open Graph tags. Use filter to answer questions such as which pages have no schema or no og:image. Only fetched, indexable pages are counted. Reads the stored crawl; crawls are started in crawlseo, not here. Defaults to the latest completed crawl.",
+      inputSchema: {
+        siteId,
+        crawlId: z.string().optional().describe("A crawl ID from list_crawls. Default: the latest completed crawl"),
+        filter: z
+          .enum(["no_schema", "invalid_schema", "missing_og", "missing_og_image", "broken_og_image", "missing_twitter_card"])
+          .optional()
+          .describe("Only pages with this problem. invalid_schema: JSON-LD that does not parse or a type missing its basics"),
+        limit: z.number().int().min(1).max(2000).optional().default(100).describe("Most pages to return (default 100). The summary always covers every page"),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ siteId, crawlId, filter, limit }) =>
+      run(async () => {
+        const r = await api.get<Parameters<typeof formatPageTags>[0]>(
+          `/sites/${encodeURIComponent(siteId)}/crawls/${encodeURIComponent(crawlId || "latest")}/pages`,
+          { filter, limit }
+        );
+        return formatPageTags(r);
       })
   );
 }

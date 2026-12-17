@@ -1,4 +1,4 @@
-import { Prisma, type IssueSeverity, type PrismaClient } from "@prisma/client";
+import { Prisma, type IssueSeverity, type IssueType, type PrismaClient } from "@prisma/client";
 
 /**
  * Rows the crawler writes for its own bookkeeping, marked by details.kind:
@@ -48,13 +48,14 @@ export type SeverityCounts = Record<IssueSeverity, number>;
 /**
  * The issues of a crawl for the Crawl / Audit page: up to `take` rows, plus
  * the total and the per-severity counts over all of them, so the counts never
- * depend on how many rows the page lists.
+ * depend on how many rows the page lists. `type` narrows the rows (the issue
+ * filter); the counts always cover every issue.
  */
-export async function getVisibleIssues(db: Db, crawlId: string, take = 200) {
+export async function getVisibleIssues(db: Db, crawlId: string, take = 200, type?: IssueType) {
   const where = visibleIssuesWhere(crawlId);
   const [issues, groups] = await Promise.all([
     db.crawlIssue.findMany({
-      where,
+      where: type ? { ...where, type } : where,
       orderBy: [{ severity: "asc" }, { type: "asc" }, { url: "asc" }],
       take,
     }),
@@ -66,13 +67,21 @@ export async function getVisibleIssues(db: Db, crawlId: string, take = 200) {
   return { issues, total, bySeverity };
 }
 
-/** Issues for the read API (/api/v1) and its MCP tool: visible issues only, optionally one severity. */
+/** How many visible issues of each type a crawl has, most first: the options of the issue filter. */
+export async function countVisibleIssuesByType(db: Db, crawlId: string): Promise<{ type: IssueType; count: number }[]> {
+  const groups = await db.crawlIssue.groupBy({ by: ["type"], where: visibleIssuesWhere(crawlId), _count: { _all: true } });
+  return groups
+    .map((g) => ({ type: g.type, count: g._count._all }))
+    .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+}
+
+/** Issues for the read API (/api/v1) and its MCP tool: visible issues only, optionally one severity or one type. */
 export function listVisibleIssues(
   db: Db,
-  { crawlId, severity, limit }: { crawlId: string; severity?: IssueSeverity; limit: number }
+  { crawlId, severity, type, limit }: { crawlId: string; severity?: IssueSeverity; type?: IssueType; limit: number }
 ) {
   return db.crawlIssue.findMany({
-    where: { ...visibleIssuesWhere(crawlId), ...(severity ? { severity } : {}) },
+    where: { ...visibleIssuesWhere(crawlId), ...(severity ? { severity } : {}), ...(type ? { type } : {}) },
     take: limit,
     orderBy: [{ severity: "asc" }, { type: "asc" }],
     select: { severity: true, type: true, url: true, message: true },

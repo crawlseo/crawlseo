@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { auth } from "@/lib/auth";
 import { crawlPageCeiling } from "@/lib/jobs/policy";
 import { db } from "@/lib/db";
@@ -8,13 +9,17 @@ import { CrawlButton } from "@/components/sites/action-buttons";
 import { CrawlStatusPoller } from "@/components/sites/crawl-status-poller";
 import { CrawlFailedNotice } from "@/components/sites/crawl-failed-notice";
 import { CrawledPagesTable, type IndexFilter } from "@/components/sites/crawled-pages-table";
+import { parseTagsFilter } from "@/components/sites/crawled-pages-filters";
+import { TagsPanels } from "@/components/sites/tags-panels";
 import { NoindexWarningNotice } from "@/components/sites/noindex-warning";
 import { getNoindexWarning } from "@/lib/crawler/noindex-warning";
 import { RobotsPanel } from "@/components/sites/robots-panel";
 import { LlmsTxtPanel } from "@/components/sites/llms-txt-panel";
 import { cn } from "@/lib/utils";
 import { formatDay } from "@/lib/format";
-import { getVisibleIssues } from "@/lib/crawler/issue-filter";
+import { countVisibleIssuesByType, getVisibleIssues } from "@/lib/crawler/issue-filter";
+import { pageTags, summarizeTags, tagColumns } from "@/lib/crawler/tag-summary";
+import { IssueType } from "@prisma/client";
 import { getCrawlActivity } from "@/lib/jobs/site-jobs";
 import {
   crawledPageColumns,
@@ -33,15 +38,22 @@ const ISSUE_ROWS = 200;
 
 interface Props {
   params: Promise<{ siteId: string }>;
-  searchParams?: Promise<{ pages?: string | string[] }>;
+  searchParams?: Promise<{ pages?: string | string[]; tags?: string | string[]; issue?: string | string[] }>;
 }
 
 export default async function CrawlPage({ params, searchParams }: Props) {
   const session = await auth();
   const { siteId } = await params;
-  // ?pages=noindex opens the Crawled pages table on its noindex filter.
-  const pagesParam = (await searchParams)?.pages;
+  // ?pages=noindex opens the Crawled pages table on its noindex filter, and
+  // ?tags=no_schema or missing_og on that tags filter. ?issue=TYPE lists the
+  // issues of one type.
+  const query = (await searchParams) ?? {};
+  const pagesParam = query.pages;
   const initialFilter: IndexFilter = pagesParam === "noindex" || pagesParam === "indexable" ? pagesParam : "all";
+  const initialTags = parseTagsFilter(query.tags);
+  const issueType = (Object.values(IssueType) as string[]).includes(String(query.issue))
+    ? (query.issue as IssueType)
+    : undefined;
 
   const site = await db.site.findUnique({
     where: { id: siteId },
@@ -65,9 +77,10 @@ export default async function CrawlPage({ params, searchParams }: Props) {
 
   // Issues a user sees (no crawl summary or content score rows). The table
   // lists up to ISSUE_ROWS of them; the counts cover all of them.
-  const { issues, total: issueTotal, bySeverity } = latest
-    ? await getVisibleIssues(db, latest.id, ISSUE_ROWS)
-    : { issues: [], total: 0, bySeverity: { CRITICAL: 0, WARNING: 0, INFO: 0 } };
+  const [{ issues, total: issueTotal, bySeverity }, issueTypes] = latest
+    ? await Promise.all([getVisibleIssues(db, latest.id, ISSUE_ROWS, issueType), countVisibleIssuesByType(db, latest.id)])
+    : [{ issues: [], total: 0, bySeverity: { CRITICAL: 0, WARNING: 0, INFO: 0 } }, []];
+  const shownTotal = issueType ? (issueTypes.find((t) => t.type === issueType)?.count ?? 0) : issueTotal;
 
   // Page counts come from the database over every stored page, and the table
   // gets every row (a crawl stores at most 2000), so no count depends on a
@@ -78,7 +91,7 @@ export default async function CrawlPage({ params, searchParams }: Props) {
         db.auditPage.findMany({
           where: { crawlId: latest.id },
           orderBy: [{ contentScore: "desc" }, { url: "asc" }],
-          select: crawledPageColumns,
+          select: { ...crawledPageColumns, ...tagColumns },
         }),
         getCrawlRobotsReport(db, latest.id),
         getNoindexWarning(db, latest.id),
@@ -86,6 +99,39 @@ export default async function CrawlPage({ params, searchParams }: Props) {
       ])
     : [{ pages: 0, avgContentScore: null, orphans: 0, noindex: 0 }, [], null, null, null];
   const { avgContentScore, orphans: orphanCount, noindex: noindexCount } = pageStats;
+  const tagSummary = summarizeTags(auditPages);
+  const pageRows = auditPages.map((p) => {
+    const tags = pageTags(p);
+    return {
+      id: p.id,
+      url: p.url,
+      statusCode: p.statusCode,
+      contentScore: p.contentScore,
+      wordCount: p.wordCount,
+      h1Count: p.h1Count,
+      imageCount: p.imageCount,
+      imagesMissingAlt: p.imagesMissingAlt,
+      internalLinks: p.internalLinks,
+      responseTimeMs: p.responseTimeMs,
+      indexable: p.indexable,
+      noindexSource: p.noindexSource,
+      // Only for pages that count (fetched and indexable), as in the summary.
+      tags: tags.checked && tags.counted
+        ? {
+            schemaTypes: tags.schemaTypes,
+            schemaProblem: tags.jsonLdErrors.length > 0 || tags.incompleteSchema.length > 0,
+            missingOg: tags.missingOg,
+            ogImageNote: tags.ogImageState === "broken" ? tags.ogImageNote : null,
+            twitterCard: tags.twitterCard !== null,
+          }
+        : null,
+    };
+  });
+  const crawlHref = `/sites/${siteId}/crawl`;
+  const tagHrefs = {
+    pages: (filter: string) => `${crawlHref}?tags=${filter}#crawled-pages`,
+    issues: (type: string) => `${crawlHref}?issue=${type}#issues`,
+  };
 
   const crawledAt = latest?.finishedAt ? formatDay(latest.finishedAt, { time: true }) : null;
 
@@ -143,14 +189,32 @@ export default async function CrawlPage({ params, searchParams }: Props) {
 
           <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[2.3fr_1fr]">
             {/* Issues list with remediation */}
-            <section className="panel overflow-hidden">
+            <section id="issues" className="panel scroll-mt-6 overflow-hidden">
               <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4 pb-1.5">
                 <h2 className="text-[15px] leading-5 font-semibold">Issues</h2>
                 <span className="mono-label text-[11px] text-muted-foreground">
-                  {plural(issueTotal, "issue")}
+                  {issueType ? `${shownTotal} of ${plural(issueTotal, "issue")}` : plural(issueTotal, "issue")}
                 </span>
               </div>
-              {issueTotal === 0 ? (
+              {issueTypes.length > 1 && (
+                <nav aria-label="Filter issues by type" className="px-4 pt-1 pb-2.5">
+                  <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[12px] leading-5">
+                    <li>
+                      <IssueFilterLink href={`${crawlHref}#issues`} current={!issueType}>
+                        All
+                      </IssueFilterLink>
+                    </li>
+                    {issueTypes.map((t) => (
+                      <li key={t.type}>
+                        <IssueFilterLink href={`${crawlHref}?issue=${t.type}#issues`} current={issueType === t.type}>
+                          {issueTypeLabel(t.type)} <span className="font-data">{t.count}</span>
+                        </IssueFilterLink>
+                      </li>
+                    ))}
+                  </ul>
+                </nav>
+              )}
+              {shownTotal === 0 ? (
                 <p className="px-4 pt-2 pb-6 text-[13px] text-muted-foreground">No issues found</p>
               ) : (
                 <ScrollRegion label="Crawl issues table">
@@ -192,9 +256,9 @@ export default async function CrawlPage({ params, searchParams }: Props) {
                       })}
                     </tbody>
                   </table>
-                  {issueTotal > issues.length && (
+                  {shownTotal > issues.length && (
                     <p className="border-t border-border bg-bg-soft px-4 py-3 text-[12px] text-muted-foreground">
-                      Showing {issues.length} of {issueTotal} issues, most severe first
+                      Showing {issues.length} of {shownTotal} issues, most severe first
                     </p>
                   )}
                 </ScrollRegion>
@@ -228,6 +292,8 @@ export default async function CrawlPage({ params, searchParams }: Props) {
             </section>
           </div>
 
+          <TagsPanels summary={tagSummary} hrefs={tagHrefs} />
+
           {robotsReport && <RobotsPanel report={robotsReport} />}
           {llmsTxtReport && <LlmsTxtPanel report={llmsTxtReport} />}
 
@@ -241,7 +307,12 @@ export default async function CrawlPage({ params, searchParams }: Props) {
                 </p>
               </div>
               {/* Keyed: the warning's link is a soft navigation to this page, which must reset the filter. */}
-              <CrawledPagesTable key={initialFilter} rows={auditPages} initialFilter={initialFilter} />
+              <CrawledPagesTable
+                key={`${initialFilter}-${initialTags}`}
+                rows={pageRows}
+                initialFilter={initialFilter}
+                initialTags={initialTags}
+              />
             </section>
           )}
         </div>
@@ -256,10 +327,34 @@ function plural(n: number, noun: string) {
 
 const th = tableClasses.th;
 
+/** Labels a code cannot spell (JSON-LD, Open Graph, twitter:card). */
+const TYPE_LABELS: Partial<Record<string, string>> = {
+  INVALID_JSON_LD: "Invalid JSON-LD",
+  MISSING_SITE_SCHEMA: "No site schema",
+  INCOMPLETE_SCHEMA: "Incomplete schema",
+  MISSING_OG_TAGS: "Missing OG tags",
+  INVALID_OG_IMAGE: "OG image not usable",
+  MISSING_TWITTER_CARD: "No twitter:card",
+};
+
 /** BROKEN_LINK reads "Broken link": a label in sentence case, not a code. */
 function issueTypeLabel(type: string) {
+  const label = TYPE_LABELS[type];
+  if (label) return label;
   const words = type.replace(/_/g, " ").toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function IssueFilterLink({ href, current, children }: { href: string; current: boolean; children: ReactNode }) {
+  return current ? (
+    <a href={href} aria-current="page" className="font-semibold text-text-strong">
+      {children}
+    </a>
+  ) : (
+    <a href={href} className="text-link">
+      {children}
+    </a>
+  );
 }
 
 function pathOf(url: string) {

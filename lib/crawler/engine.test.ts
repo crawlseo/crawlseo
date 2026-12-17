@@ -37,6 +37,14 @@ function makePage(overrides: Partial<PageSnapshot> & { url: string }): PageSnaps
     indexable: true,
     noindexSource: null,
     xRobotsTag: null,
+    // Complete structured data and social tags, so a test sees only the issue it sets up.
+    structuredData: { blocks: 1, types: ["Organization", "WebSite"], errors: [], incomplete: [] },
+    socialTags: {
+      ogTitle: "Test Page",
+      ogDescription: "A description",
+      ogImage: "https://example.com/og.png",
+      twitterCard: "summary_large_image",
+    },
     ...overrides,
   };
 }

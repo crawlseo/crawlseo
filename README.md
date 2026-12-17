@@ -89,11 +89,18 @@ Keywords, pages, clicks, impressions, position tracking with 28-day comparison a
 
 ### 🕷️ Site Crawler
 
-Crawl up to 2,000 pages by default (`CRAWL_MAX_PAGES` sets the server's limit) with concurrent fetching. Health score, 16 issue types, content scoring, and remediation guidance.
+Crawl up to 2,000 pages by default (`CRAWL_MAX_PAGES` sets the server's limit) with concurrent fetching. Health score, 25 issue types, content scoring, and remediation guidance.
 
 The crawler (`CrawlSEOBot/1.0 (+https://crawlseo.cloud/bot)`) follows robots.txt per RFC 9309: each host (the bare domain and www included) is checked against its own robots.txt, redirect targets are checked before they are followed, a robots.txt that answers 429 or 5xx, times out or fails with a network error skips that host, and Crawl-delay is honoured. The crawl page lists what robots.txt kept it from.
 
 Pages marked noindex are crawled but not scored. A page counts as noindex when a `<meta name="robots">` or `<meta name="googlebot">` tag, or the `X-Robots-Tag` response header (for all crawlers or `googlebot:`), says `noindex` or `none`; directives for other crawlers are ignored, and when the tag and the header disagree, noindex wins. Its links are still followed (`noindex, follow` is common), but it has no issues and does not count toward the health score, the issue counts or the content average, in the app, in `/api/v1` and in the MCP tools. The crawl page shows how many there were and a noindex filter on the crawled pages, so an accidental noindex is easy to spot. A broken page is still reported as broken, noindex or not. Crawls from before this change keep the score they were given.
+
+Every crawled page is also read for structured data and social tags, so you see what search engines, AI answers and link previews get from it. crawlseo only reads; it never changes your site.
+
+- **Structured data:** every `<script type="application/ld+json">` block (several per page and `@graph` arrays included) and microdata `itemtype`. Each page stores the schema types found (Organization, WebSite, Article, Product, FAQPage, BreadcrumbList, LocalBusiness and any other) and the blocks that do not parse. Issues: **Invalid JSON-LD** (warning), **No site schema** when the home page has no Organization or WebSite (or a common Organization subtype such as LocalBusiness; warning), and **Incomplete schema** (warning) when a type lacks its basics: Article a headline, Product a name plus offers, review or aggregateRating, Organization a name and url, FAQPage its mainEntity. That is the whole rule list, in [`lib/crawler/schema-rules.ts`](lib/crawler/schema-rules.ts); it is not a full Schema.org validator.
+- **Social tags:** `og:title`, `og:description`, `og:image` and `twitter:card`. Issues: **Missing OG tags**, **OG image not usable** (not an absolute URL, or the image does not answer 200 after redirects) and **No twitter:card**, all info. They shape link previews, not search, so they do not count toward the health score. Each distinct `og:image` URL is requested at most once per crawl (200 at most), through the same path as a page: robots.txt of the image's host, Crawl-delay and the crawl's time limit. An image that robots.txt or a limit kept it from is reported as not checked, not as broken.
+
+noindex pages follow the rule above: their tags are stored, but they have no issues and are not counted. The crawl page has a Structured data and a Social tags summary (pages per schema type, pages without schema, pages missing Open Graph tags), Schema and Social tags columns and a filter on the crawled pages, and a filter by issue type on the issues. `GET /api/v1/sites/{siteId}/crawls/{id}/pages` and the MCP tool `get_page_tags` return the same data, with `filter=no_schema`, `invalid_schema`, `missing_og`, `missing_og_image`, `broken_og_image` or `missing_twitter_card`. Crawls from before this change show nothing until the next crawl.
 
 <p align="center">
   <img src="docs/screenshots/audit.png" alt="Crawl / Audit" width="800" />
@@ -103,7 +110,7 @@ Pages marked noindex are crawled but not scored. A page counts as noindex when a
 
 ### 🤖 MCP server: AI agent integration
 
-15 read-only tools for AI agents such as Claude Code, over HTTP at `/mcp` or over stdio, with access keys from Settings. Query your Search Console data, crawl issues, Core Web Vitals and opportunities without leaving the terminal. See [MCP](#mcp).
+16 read-only tools for AI agents such as Claude Code, over HTTP at `/mcp` or over stdio, with access keys from Settings. Query your Search Console data, crawl issues, Core Web Vitals and opportunities without leaving the terminal. See [MCP](#mcp).
 
 <p align="center">
   <img src="docs/screenshots/mcp.png" alt="AI & MCP" width="800" />
@@ -196,7 +203,8 @@ Tested end to end with Claude Code.
 | `get_pages` | Top pages, for the last N days or a date range |
 | `get_traffic` | Daily clicks and impressions, for the last N days or a date range |
 | `list_crawls` | The latest crawls with status, pages, issues and health score |
-| `get_crawl_issues` | Issues of a crawl (the latest completed one by default), by severity |
+| `get_crawl_issues` | Issues of a crawl (the latest completed one by default), by severity or type |
+| `get_page_tags` | Structured data and social tags of a crawl's pages: schema types, invalid or incomplete JSON-LD, missing Open Graph tags, broken `og:image`, `twitter:card`, with a summary and filters such as `no_schema` or `missing_og_image` |
 | `get_vitals` | Core Web Vitals reports: performance score, LCP, CLS, INP, TTFB |
 | `get_opportunities` | Striking distance, low CTR, content decay and cannibalization |
 | `get_bing_traffic` | Bing daily clicks, impressions and pages crawled, with Bing's indexed-page and crawl-error counts per day |

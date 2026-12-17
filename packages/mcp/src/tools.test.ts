@@ -86,6 +86,9 @@ const CALLS: [string, Record<string, unknown>, RegExp][] = [
   ["inspect_url", { siteId: "site-a", url: "https://quilltab.app/notes" }, /of https:\/\/quilltab\.app\/notes[\s\S]*Verdict: PASS  \|  Coverage: Submitted and indexed[\s\S]*Last crawl: 2026-11-01 08:30 UTC/],
   ["get_index_status", { siteId: "site-a" }, /Indexed: 1  \|  Not indexed: 1  \|  Unknown: 1[\s\S]*quilltab\.app\/notes\s+\| not indexed\s+\| Crawled - currently not indexed[\s\S]*differs[\s\S]*Recent changes \(1\)[\s\S]*indexed \(Submitted and indexed\) -> not indexed \(Crawled - currently not indexed\)/],
   ["get_index_status", { siteId: "site-a", state: "unknown" }, /Unknown: 1[\s\S]*quilltab\.app\/odd\s+\| unknown/],
+  ["get_page_tags", { siteId: "site-a" }, /3 pages counted[\s\S]*Structured data: 2 with schema, 1 without, 0 with invalid JSON-LD, 1 missing required basics[\s\S]*Home page: has Organization or WebSite schema[\s\S]*1 missing og:title, og:description or og:image \(1 without og:image\), 1 og:image not usable, 1 without twitter:card[\s\S]*quilltab\.app\/draft\s+\| -\s+\| not counted[\s\S]*quilltab\.app\/pricing\s+\| Product\s+\| Product missing offers, review or aggregateRating; og:image returns HTTP 404/],
+  ["get_page_tags", { siteId: "site-a", filter: "missing_og_image" }, /1 pages match missing_og_image[\s\S]*quilltab\.app\/notes\s+\| -\s+\| no og:image; no twitter:card/],
+  ["get_crawl_issues", { siteId: "site-a", type: "BROKEN_LINK" }, /Showing 1:[\s\S]*BROKEN_LINK/],
 ];
 
 describe("MCP tools", () => {

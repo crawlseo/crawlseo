@@ -7,6 +7,23 @@ Notable changes per release. Releases before 0.3.3 are described on the
 
 ### Added
 
+- **Structured data and social tags.** The crawler reads every JSON-LD block
+  (several per page and `@graph` included) and microdata types, plus
+  `og:title`, `og:description`, `og:image` and `twitter:card`, on every page.
+  Six new issue types: Invalid JSON-LD, No site schema (home page without
+  Organization or WebSite) and Incomplete schema (a small rule list in
+  `lib/crawler/schema-rules.ts`), all warnings; Missing OG tags, OG image not
+  usable (not absolute, or not 200) and No twitter:card, all info and left out
+  of the health score. Each distinct `og:image` is requested once per crawl,
+  200 at most, respecting robots.txt and the crawl limits. The crawl page has
+  Structured data and Social tags summaries, Schema and Social tags columns
+  with a filter, and a filter by issue type. Read-only in
+  `GET /api/v1/sites/{siteId}/crawls/{id}/pages` and the new MCP tool
+  `get_page_tags`; `get_crawl_issues` and the issues endpoint take a `type`.
+  When a crawl has more than 1,000 issues, the most severe are kept first.
+  New columns on `AuditPage` and new `IssueType` values (migration
+  `20261218000000_structured_data_social_tags`, additive).
+
 - **Hidden (anonymised) queries.** How many clicks come from the queries
   Search Console keeps private, and where they land: an Overview card (share
   of clicks, hidden clicks, change against the period before, split by device

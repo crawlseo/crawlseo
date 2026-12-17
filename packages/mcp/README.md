@@ -49,7 +49,7 @@ Serves streamable HTTP on `http://127.0.0.1:3333/mcp` and a health check on `/he
 | `get_pages` | Top pages, for the last N days or a date range |
 | `get_traffic` | Daily clicks and impressions, for the last N days or a date range |
 | `list_crawls` | The latest crawls with status, pages, issues and health score |
-| `get_crawl_issues` | Issues of a crawl (the latest completed one by default), by severity |
+| `get_crawl_issues` | Issues of a crawl (the latest completed one by default), by severity or type |
 | `get_vitals` | Core Web Vitals reports: performance score, LCP, CLS, INP, TTFB |
 | `get_opportunities` | Striking distance, low CTR, content decay and cannibalization |
 | `get_bing_traffic` | Bing daily clicks, impressions and pages crawled, with Bing's indexed-page and crawl-error counts per day |
@@ -58,6 +58,7 @@ Serves streamable HTTP on `http://127.0.0.1:3333/mcp` and a health check on `/he
 | `get_saved_keywords` | Your saved keywords with their notes and Search Console totals, for the last N days or a date range |
 | `inspect_url` | Google's URL Inspection of one page, asked of Google live: verdict and coverage, last crawl, fetch and robots.txt state, canonicals, sitemaps and referring pages |
 | `get_index_status` | Which pages are on Google and which are not, from the instance's stored scheduled checks: reason, last Google crawl, since when, and recent changes. Asks Google nothing; `inspect_url` is the live check |
+| `get_page_tags` | Structured data and social tags of a crawl's pages: schema types, invalid or incomplete JSON-LD, missing Open Graph tags, broken `og:image`, `twitter:card`, with a summary and filters such as `no_schema` or `missing_og_image` |
 
 ## License
 

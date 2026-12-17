@@ -17,7 +17,8 @@ import { ApiError } from "./params";
  * GET /api/v1/sites/{siteId}/pages                 the same
  * GET /api/v1/sites/{siteId}/traffic               daily clicks and impressions, the same period
  * GET /api/v1/sites/{siteId}/crawls                ?limit=
- * GET /api/v1/sites/{siteId}/crawls/{id}/issues    id or "latest", ?severity=&limit=
+ * GET /api/v1/sites/{siteId}/crawls/{id}/issues    id or "latest", ?severity=&type=&limit=
+ * GET /api/v1/sites/{siteId}/crawls/{id}/pages     structured data and social tags per page, ?filter=&limit=
  * GET /api/v1/sites/{siteId}/vitals                ?device=&limit=
  * GET /api/v1/sites/{siteId}/opportunities
  * GET /api/v1/sites/{siteId}/bing/traffic          Bing daily rows, ?days= or ?startDate=&endDate=
@@ -105,6 +106,9 @@ async function route(owner: KeyOwner, segments: string[], params: URLSearchParam
   }
   if (segments.length === 5 && resource === "crawls" && sub === "issues") {
     return read.crawlIssues(site, crawlId, params);
+  }
+  if (segments.length === 5 && resource === "crawls" && sub === "pages") {
+    return read.crawlPages(site, crawlId, params);
   }
   throw new ApiError(404, "Not found");
 }

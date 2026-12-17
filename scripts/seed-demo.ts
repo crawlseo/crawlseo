@@ -159,6 +159,90 @@ const PAGES = [
   { path: "/about", title: "About · Quilltab" },
 ];
 
+// Structured data and social tags per page, as the crawler stores them.
+// Sample data only. Pages not listed have none.
+type DemoTags = {
+  types: string[];
+  errors?: { block: number; message: string }[];
+  incomplete?: { type: string; missing: string[] }[];
+  og?: { title?: boolean; description?: boolean; image?: string | null; check?: { status: number } | null };
+  twitter?: boolean;
+};
+const OG_IMAGE = "https://quilltab.app/og/default.png";
+const PAGE_TAGS: Record<string, DemoTags> = {
+  "/": { types: ["Organization", "WebSite"], og: {}, twitter: true },
+  "/pricing": { types: ["Product", "FAQPage"], incomplete: [{ type: "Product", missing: ["offers, review or aggregateRating"] }], og: {}, twitter: true },
+  "/features": { types: ["WebPage", "BreadcrumbList"], og: {}, twitter: true },
+  "/features/recurring-invoices": { types: ["WebPage", "BreadcrumbList"], og: {}, twitter: true },
+  "/features/payments": { types: ["WebPage", "BreadcrumbList"], og: {}, twitter: true },
+  "/features/reports": { types: ["WebPage", "BreadcrumbList"], og: { image: "https://quilltab.app/og/reports.png", check: { status: 404 } }, twitter: true },
+  "/features/reminders": { types: ["WebPage", "BreadcrumbList"], og: {}, twitter: true },
+  "/blog": { types: ["Blog"], og: {}, twitter: true },
+  "/blog/freelance-invoice-guide": { types: ["BlogPosting", "BreadcrumbList"], og: {} },
+  "/blog/late-payment-emails": { types: ["BlogPosting", "BreadcrumbList"], incomplete: [{ type: "BlogPosting", missing: ["headline"] }], og: {} },
+  "/blog/payment-terms": { types: ["BlogPosting", "FAQPage"], og: {} },
+  "/blog/vat-for-freelancers": { types: ["BlogPosting"], og: { image: null } },
+  "/blog/invoice-templates": { types: ["BlogPosting"], og: { description: false } },
+  "/compare/spreadsheets": { types: [], og: { image: null }, twitter: true },
+  "/compare/accounting-suites": { types: [], og: { image: null }, twitter: true },
+  "/compare/time-trackers": { types: [], og: { title: false, image: null } },
+  "/docs": { types: [], og: { image: null } },
+  "/docs/api": { types: [], errors: [{ block: 1, message: "Expected ',' or '}' after property value in JSON at position 214 (line 9 column 5)" }], og: { image: null } },
+  "/integrations": { types: ["ItemList"], og: { image: "/img/integrations-og.png", check: null }, twitter: true },
+  "/about": { types: ["AboutPage", "Organization"], og: {}, twitter: true },
+};
+
+/** The AuditPage columns of a page's tags. */
+function demoTagColumns(path: string, title: string) {
+  const t = PAGE_TAGS[path] ?? { types: [] };
+  const og = t.og ?? {};
+  const image = og.image === undefined ? OG_IMAGE : og.image;
+  const check = og.check !== undefined ? og.check : image?.startsWith("https://") ? { status: 200 } : null;
+  return {
+    hasSchema: t.types.length > 0 || (t.errors?.length ?? 0) > 0,
+    schemaTypes: t.types,
+    structuredData: { blocks: t.types.length || t.errors?.length ? 1 : 0, errors: t.errors ?? [], incomplete: t.incomplete ?? [] },
+    socialTags: {
+      ogTitle: og.title === false ? null : title,
+      ogDescription: og.description === false ? null : `${title}, for freelancers.`,
+      ogImage: image,
+      twitterCard: t.twitter ? "summary_large_image" : null,
+      ogImageCheck: check,
+    },
+  };
+}
+
+/** The structured data and social tag issues of the demo pages, derived from PAGE_TAGS as the crawler would. */
+function demoTagIssues(): { path: string; type: IssueType; severity: IssueSeverity; message: string }[] {
+  const out: { path: string; type: IssueType; severity: IssueSeverity; message: string }[] = [];
+  for (const { path, title } of PAGES) {
+    const t = PAGE_TAGS[path] ?? { types: [] };
+    const cols = demoTagColumns(path, title).socialTags;
+    if (t.errors?.length) {
+      out.push({ path, type: "INVALID_JSON_LD", severity: "WARNING", message: `The JSON-LD block does not parse: ${t.errors[0].message}` });
+    }
+    for (const e of t.incomplete ?? []) {
+      out.push({ path, type: "INCOMPLETE_SCHEMA", severity: "WARNING", message: `${e.type} schema is missing ${e.missing.join(" and ")}` });
+    }
+    const missing = [
+      ...(cols.ogTitle ? [] : ["og:title"]),
+      ...(cols.ogDescription ? [] : ["og:description"]),
+      ...(cols.ogImage ? [] : ["og:image"]),
+    ];
+    if (missing.length) {
+      const list = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0];
+      out.push({ path, type: "MISSING_OG_TAGS", severity: "INFO", message: `Missing ${list}` });
+    }
+    if (cols.ogImage && !cols.ogImage.startsWith("https://")) {
+      out.push({ path, type: "INVALID_OG_IMAGE", severity: "INFO", message: `og:image is not an absolute URL: ${cols.ogImage}` });
+    } else if (cols.ogImage && cols.ogImageCheck && cols.ogImageCheck.status !== 200) {
+      out.push({ path, type: "INVALID_OG_IMAGE", severity: "INFO", message: `og:image returns HTTP ${cols.ogImageCheck.status}: ${cols.ogImage}` });
+    }
+    if (!cols.twitterCard) out.push({ path, type: "MISSING_TWITTER_CARD", severity: "INFO", message: "Missing twitter:card" });
+  }
+  return out;
+}
+
 // Issues as the crawler writes them: details carries the remediation text, and
 // orphan / not-in-sitemap rows carry their details.kind. Sample data only.
 const CRAWL_ISSUES: {
@@ -185,8 +269,8 @@ const CRAWL_ISSUES: {
   { path: "/compare/spreadsheets", type: "MISSING_CANONICAL", severity: "WARNING", message: "Page is missing canonical tag" },
   { path: "/blog/payment-terms", type: "MISSING_CANONICAL", severity: "WARNING", message: "Potential orphan page (no internal inlinks found)", kind: "orphan" },
   // INFO (5)
-  { path: "/", type: "MISSING_SCHEMA", severity: "INFO", message: "No structured data (JSON-LD) found on page" },
-  { path: "/pricing", type: "MISSING_SCHEMA", severity: "INFO", message: "No structured data (JSON-LD) found on page" },
+  { path: "/compare/spreadsheets", type: "MISSING_SCHEMA", severity: "INFO", message: "No structured data (JSON-LD / microdata)" },
+  { path: "/docs", type: "MISSING_SCHEMA", severity: "INFO", message: "No structured data (JSON-LD / microdata)" },
   { path: "/blog", type: "LARGE_PAGE", severity: "INFO", message: "Page size is 3.4 MB (threshold: 3 MB)" },
   { path: "/docs", type: "MIXED_CONTENT", severity: "INFO", message: "1 HTTP resource loaded on HTTPS page: http://cdn.example.org/legacy.js" },
   { path: "/features/payments", type: "MISSING_SITEMAP", severity: "INFO", message: "Crawled page not listed in sitemap", kind: "not_in_sitemap" },
@@ -426,7 +510,7 @@ async function seed() {
       startedAt: daysAgo(1),
       finishedAt: new Date(daysAgo(1).getTime() + 47_000), // 47 seconds
       pagesFound: 0,
-      issuesFound: CRAWL_ISSUES.length,
+      issuesFound: CRAWL_ISSUES.length + demoTagIssues().length,
       healthScore: 72,
       maxPages: 200,
     },
@@ -450,7 +534,7 @@ async function seed() {
         imagesMissingAlt: pg.path === "/blog/late-payment-emails" ? 4 : rand(0, 1),
         internalLinks: rand(8, 35),
         externalLinks: rand(0, 6),
-        hasSchema: ["/", "/blog/freelance-invoice-guide", "/blog/late-payment-emails"].includes(pg.path),
+        ...demoTagColumns(pg.path, pg.title),
         contentScore: rand(55, 95),
         responseTimeMs: pg.path === "/features/reports" ? 4200 : rand(120, 900),
         byteSize: pg.path === "/blog" ? 3_400_000 : rand(30_000, 450_000),
@@ -479,7 +563,7 @@ async function seed() {
   }
 
   // Crawl issues, with details shaped like the crawler's
-  for (const issue of CRAWL_ISSUES) {
+  for (const issue of [...CRAWL_ISSUES, ...demoTagIssues()] as (typeof CRAWL_ISSUES)[number][]) {
     await db.crawlIssue.create({
       data: {
         crawlId: crawl.id,
@@ -533,7 +617,7 @@ async function seed() {
   }
   const pagesFound = await db.auditPage.count({ where: { crawlId: crawl.id } });
   await db.crawl.update({ where: { id: crawl.id }, data: { pagesFound } });
-  console.log(`Created crawl (health: 72/100) with ${pagesFound} audit pages, ${CRAWL_ISSUES.length} issues and 4 internal rows`);
+  console.log(`Created crawl (health: 72/100) with ${pagesFound} audit pages, ${CRAWL_ISSUES.length + demoTagIssues().length} issues and 4 internal rows`);
 
   // 6. Some audit links
   const linkPairs = [
