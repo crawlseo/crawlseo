@@ -1,8 +1,10 @@
 # @crawlseo/mcp
 
-The MCP (Model Context Protocol) server for [crawlseo](https://github.com/crawlseo/crawlseo), the open-source SEO monitoring app. It lets an AI agent such as Claude Code read your sites' Search Console data, crawl issues, Core Web Vitals and SEO opportunities.
+An MCP server for your crawlseo data in Claude, Cursor and other MCP clients that accept an access key.
 
-Hosted version with AI answer tracking: [crawlseo.cloud](https://crawlseo.cloud/?utm_source=oss&utm_medium=npm).
+[crawlseo](https://github.com/crawlseo/crawlseo) is open-source, self-hosted SEO and AI visibility monitoring. This package lets an AI assistant read your sites' Google Search Console data, crawl issues, structured data and social tags, index status, Core Web Vitals and SEO opportunities, through 16 read-only tools.
+
+Hosted version: [crawlseo.cloud](https://crawlseo.cloud/?utm_source=oss&utm_medium=npm).
 
 **Read-only.** Every tool reads through your crawlseo instance's API (`/api/v1`) with an access key, and only sends GET requests. No tool writes, queues or triggers anything: there is no tool to start a crawl or a sync. The server never connects to a database, and the key sees the sites of its own account only.
 
@@ -23,6 +25,24 @@ A crawlseo instance also serves MCP itself at `/mcp`, so you may not need this p
 ```bash
 claude mcp add --transport http crawlseo https://seo.example.com/mcp --header "Authorization: Bearer <key>"
 ```
+
+## Other MCP clients
+
+Clients such as Claude Desktop and Cursor take a JSON config like this one:
+
+```json
+{
+  "mcpServers": {
+    "crawlseo": {
+      "command": "npx",
+      "args": ["-y", "@crawlseo/mcp"],
+      "env": { "CRAWLSEO_URL": "http://localhost:3000", "CRAWLSEO_API_KEY": "<key>" }
+    }
+  }
+}
+```
+
+Over HTTP, a client sends the key as `Authorization: Bearer <key>`. Tested end to end with Claude Code.
 
 ## Environment
 

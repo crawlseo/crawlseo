@@ -7,9 +7,9 @@
   </picture>
 </h1>
 
-### Open-source SEO monitoring for founders, not SEO specialists
+### Open-source, self-hosted SEO and AI visibility monitoring
 
-Google Search Console, a site crawler, Core Web Vitals and an MCP server in one self-hosted dashboard. Free and open source (MIT).
+crawlseo is open-source, self-hosted SEO monitoring that also tracks your AI visibility in Google's AI search (AI Overviews and AI Mode) and checks every crawl for GEO basics: structured data, social tags and llms.txt. It puts Google Search Console data, a site crawler, Core Web Vitals and hidden-query numbers in one dashboard, and its MCP server lets Claude, Cursor and other MCP clients read all of it.
 
 [![GitHub stars](https://img.shields.io/github/stars/crawlseo/crawlseo?style=flat-square)](https://github.com/crawlseo/crawlseo/stargazers)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
@@ -24,9 +24,27 @@ Google Search Console, a site crawler, Core Web Vitals and an MCP server in one 
   <img src="docs/screenshots/dashboard.png" alt="crawlseo overview with Quilltab sample data" width="800" />
 </p>
 
-> **Hosted version.** [crawlseo.cloud](https://crawlseo.cloud/?utm_source=oss&utm_medium=readme) is the hosted version from the same team, with AI answer tracking: what ChatGPT, Perplexity and Gemini say about your site. crawlseo itself stays free, open source and self-hosted.
+> **Hosted version.** [crawlseo.cloud](https://crawlseo.cloud/?utm_source=oss&utm_medium=readme) is the hosted version from the same team.
 
-## Why crawlseo?
+## What it answers
+
+- Which queries and pages bring my Google clicks, and what changed against the previous 28 days?
+- How many clicks and impressions do my pages get from Google AI Overviews and AI Mode?
+- How many of my clicks come from queries Search Console keeps hidden, and on which pages do they land?
+- Which pages are broken, noindexed, or missing structured data or Open Graph tags, and is my llms.txt a real file?
+- Which of my pages are on Google, which dropped out, and why?
+- How do my Core Web Vitals (LCP, CLS, INP, TTFB) look on mobile and desktop?
+- Can I ask Claude or Cursor about my Search Console data and crawl issues without opening the dashboard?
+
+## How it differs
+
+- **Self-hosted.** It runs on your own server: Docker Compose with prebuilt `linux/amd64` and `linux/arm64` images, or Node.js and PostgreSQL. There is no crawlseo account and no crawlseo service in between.
+- **Your own API keys.** Google sign-in and Search Console go through your own Google OAuth client. Bing Webmaster Tools and DataForSEO are optional and use keys you add yourself.
+- **Your data stays on your server.** Sites, keywords, crawl results and Google tokens are stored in your own PostgreSQL database, and the app sends no usage statistics. Every outside request it makes is listed in [Your data stays yours](#your-data-stays-yours).
+- **MIT licensed.** Read the code, change it, run it, fork it.
+- **Read-only MCP.** AI assistants read your data through your own instance with an access key you create and can revoke. No tool writes, queues or triggers anything.
+
+## At a glance
 
 | | crawlseo |
 |---|---|
@@ -99,6 +117,7 @@ Every crawled page is also read for structured data and social tags, so you see 
 
 - **Structured data:** every `<script type="application/ld+json">` block (several per page and `@graph` arrays included) and microdata `itemtype`. Each page stores the schema types found (Organization, WebSite, Article, Product, FAQPage, BreadcrumbList, LocalBusiness and any other) and the blocks that do not parse. Issues: **Invalid JSON-LD** (warning), **No site schema** when the home page has no Organization or WebSite (or a common Organization subtype such as LocalBusiness; warning), and **Incomplete schema** (warning) when a type lacks its basics: Article a headline, Product a name plus offers, review or aggregateRating, Organization a name and url, FAQPage its mainEntity. That is the whole rule list, in [`lib/crawler/schema-rules.ts`](lib/crawler/schema-rules.ts); it is not a full Schema.org validator.
 - **Social tags:** `og:title`, `og:description`, `og:image` and `twitter:card`. Issues: **Missing OG tags**, **OG image not usable** (not an absolute URL, or the image does not answer 200 after redirects) and **No twitter:card**, all info. They shape link previews, not search, so they do not count toward the health score. Each distinct `og:image` URL is requested at most once per crawl (200 at most), through the same path as a page: robots.txt of the image's host, Crawl-delay and the crawl's time limit. An image that robots.txt or a limit kept it from is reported as not checked, not as broken.
+- **llms.txt:** each crawl requests `/llms.txt` (and `/llms-full.txt` when llms.txt is valid) through the same robots.txt path as a page, and says whether it is a real Markdown file, an HTML page or bot challenge answering with status 200, a stub, a copy of robots.txt, missing or unreachable. Issues: **llms.txt is not a file**, **llms.txt is incomplete** and **llms-full.txt repeats llms.txt**, all info. No AI vendor has confirmed that it reads the file, so a missing llms.txt is not an issue and none of this counts toward the health score. The rules are in [`lib/crawler/llms-txt.ts`](lib/crawler/llms-txt.ts).
 
 noindex pages follow the rule above: their tags are stored, but they have no issues and are not counted. The crawl page has a Structured data and a Social tags summary (pages per schema type, pages without schema, pages missing Open Graph tags), Schema and Social tags columns and a filter on the crawled pages, and a filter by issue type on the issues. `GET /api/v1/sites/{siteId}/crawls/{id}/pages` and the MCP tool `get_page_tags` return the same data, with `filter=no_schema`, `invalid_schema`, `missing_og`, `missing_og_image`, `broken_og_image` or `missing_twitter_card`. Crawls from before this change show nothing until the next crawl.
 
@@ -110,7 +129,7 @@ noindex pages follow the rule above: their tags are stored, but they have no iss
 
 ### 🤖 MCP server: AI agent integration
 
-16 read-only tools for AI agents such as Claude Code, over HTTP at `/mcp` or over stdio, with access keys from Settings. Query your Search Console data, crawl issues, Core Web Vitals and opportunities without leaving the terminal. See [MCP](#mcp).
+16 read-only tools for Claude, Cursor and other MCP clients, over HTTP at `/mcp` or over stdio, with access keys from Settings. Ask about your Search Console data, crawl issues, structured data, index status, Core Web Vitals and opportunities without opening the dashboard. See [MCP](#mcp).
 
 <p align="center">
   <img src="docs/screenshots/mcp.png" alt="AI & MCP" width="800" />
@@ -129,9 +148,8 @@ noindex pages follow the rule above: their tags are stored, but they have no iss
 | 💡 | **SEO Opportunities** | Striking distance keywords, low CTR, content decay, cannibalization detection |
 | 🔔 | **Alerts** | Traffic drops, position drops, low crawl health, sites that are mostly noindex and degraded vitals. Checked after each sync and crawl and when you press Evaluate now, shown in the app, and sent to your [webhook](#alert-webhooks) and [email](#alert-emails) if you set them up |
 | 📥 | **CSV Export** | Export keywords and pages data for offline analysis |
-| ☁️ | **AI answer tracking** | What ChatGPT, Perplexity and Gemini answer about your brand is tracked in [crawlseo.cloud](https://crawlseo.cloud), the hosted product from the same team. Not part of this repository |
 
-GSC sync, crawls and Core Web Vitals checks run when you start them in the app. There is no built-in schedule yet.
+GSC syncs, crawls and Core Web Vitals checks run when you start them in the app, and also on a schedule; see [Background jobs](#background-jobs).
 
 ## Quick Start
 
@@ -165,7 +183,7 @@ Required scopes: `openid`, `email`, `profile`, `https://www.googleapis.com/auth/
 
 ## MCP
 
-crawlseo has an MCP (Model Context Protocol) server, so an AI agent such as Claude Code can read your SEO data.
+crawlseo has an MCP (Model Context Protocol) server, so Claude, Cursor and other MCP clients can read your SEO data.
 
 **The MCP is read-only.** Its tools read your data and nothing else: no tool writes, changes, queues or triggers anything. There is no `run_crawl` and no sync; crawls and syncs start in the app or on the schedule. Every tool reads through your instance's API (`/api/v1`) with an access key, never from the database, and a key sees the sites of its own account only.
 
@@ -190,6 +208,22 @@ claude mcp add crawlseo -e CRAWLSEO_URL=http://localhost:3000 -e CRAWLSEO_API_KE
 ```
 
 Replace `https://seo.example.com` and `http://localhost:3000` with your instance's address. `/mcp` refuses a request without a key, with a wrong key or with a revoked key (401), and every key while MCP is off for that account (403). `/health` answers without a key. Each key may make `API_RATE_LIMIT_PER_MINUTE` requests a minute to `/mcp` and `/api/v1` together (default 60); a tool call counts once. The package also has an HTTP mode; see [`packages/mcp`](packages/mcp/README.md).
+
+### Other MCP clients
+
+Any MCP client that accepts an access key can use the same tools: over stdio with the key in an environment variable, or over streamable HTTP with the key in an `Authorization` header. Clients such as Claude Desktop and Cursor take a JSON config like this one:
+
+```json
+{
+  "mcpServers": {
+    "crawlseo": {
+      "command": "npx",
+      "args": ["-y", "@crawlseo/mcp"],
+      "env": { "CRAWLSEO_URL": "http://localhost:3000", "CRAWLSEO_API_KEY": "<key>" }
+    }
+  }
+}
+```
 
 Tested end to end with Claude Code.
 
@@ -227,7 +261,7 @@ The MCP talks only to your own instance, so it adds no outside service to [Your 
 | **Auth** | [NextAuth.js v5](https://authjs.dev/) |
 | **UI** | [shadcn/ui](https://ui.shadcn.com/) + [Tailwind CSS v4](https://tailwindcss.com/) |
 | **Charts** | Plain React + Tailwind (no chart library) |
-| **Icons** | [Lucide React](https://lucide.dev/) |
+| **Icons** | [IconMCP](https://iconmcp.com) (vendored in `components/icons`) |
 | **MCP** | [@modelcontextprotocol/sdk](https://modelcontextprotocol.io/) |
 | **Deployment** | Docker Compose |
 
@@ -411,7 +445,7 @@ Where to find it: the Overview has a Hidden queries card (share of clicks, hidde
 Since 9 December 2026 the Search Console API reports Google's generative AI performance: `searchanalytics.query` with `"scope": "generativeAi"`. After every GSC sync (scheduled, from the Sync button, or when a site is added) the app queues a `gsc-ai-sync` job that asks for it:
 
 - **What:** clicks and impressions per page and day, for `web` (AI Overviews and AI Mode in Search) and `discover` (generative AI features in Discover), plus Google's daily total for the whole property, so the overview matches the Search Console report even when one AI answer shows two of your pages.
-- **What not:** Google gives no queries and no average position for this data, and it does not include the Gemini app.
+- **What not:** Google gives no queries and no average position for this data, and it covers Google Search and Discover only.
 - **When:** the first sync of a property backfills from 18 May 2026, the first day Google has. Every sync after that refreshes the last 28 days, the same window as the main GSC sync, because Google revises recent days. Pointing a site at another property clears its AI data and backfills again.
 - **Where:** the Pages page has AI clicks and AI impressions columns (sortable; a page Google reported nothing for shows 0), and the overview has a "Google AI Overviews and AI Mode" card with clicks, impressions and CTR for the selected period, plus Discover when it has any.
 - **Permissions and quota:** the same read-only Search Console scope as before, nothing new to grant. Each sync makes four requests per site (two search types, by page and by day), more only for a property with over 25,000 rows. A failure, an exhausted quota included, is retried with the queue's backoff.
@@ -626,8 +660,8 @@ There is no long-running process on Vercel, so:
 | `NEXTAUTH_URL` | No | Public base URL of the app, e.g. `https://seo.example.com`. Set it on a server; locally the request host is used |
 | `DISABLE_REGISTRATION` | No | Set to `true` to close sign-up: a Google account that has never signed in on this instance is refused, while accounts that already signed in keep signing in |
 | `REGISTRATION_CLOSED_MESSAGE` | No | What the login page tells an account that registration refused. Plain text, at most 200 characters, shown as text (no HTML). Unset or blank keeps the default line |
-| `CRAWLSEO_HIDE_CLOUD_PROMO` | No | Set to `true` to remove every crawlseo.cloud hint: the sidebar card, the line on the Google AI card and the server start log line. See [crawlseo.cloud hints](#crawlseocloud-hints) |
-| `CRAWLSEO_HIDE_CLOUD_HINT` | No | Set to `true` to remove only the one-line crawlseo.cloud hint on the Google AI card on the overview |
+| `CRAWLSEO_HIDE_CLOUD_PROMO` | No | Set to `true` to remove every link to crawlseo.cloud: the sidebar card, the line on the Google AI card and the server start log line. These links make no request and load nothing from crawlseo.cloud; a card or line closed with × stays closed in that browser |
+| `CRAWLSEO_HIDE_CLOUD_HINT` | No | Set to `true` to remove only the line with the crawlseo.cloud link on the Google AI card on the overview |
 | `CRAWLSEO_UPDATE_CHECK` | No | Set to `false` to turn off the daily update check: no request to GitHub is made and the sidebar shows no update notice |
 | `CRAWL_MAX_MINUTES` | No | Time limit of one crawl in minutes (default `30`). A host whose Crawl-delay does not fit in it is stopped early, with a message on the crawl page |
 | `CRAWL_MAX_PAGES` | No | Most pages one crawl may fetch (default `2000`). The server applies it to every crawl, from the web app and from the schedule, whatever page count the request asks for |
@@ -656,24 +690,6 @@ There is no long-running process on Vercel, so:
 | `SMTP_FROM` | No | Sender of alert emails, e.g. `crawlseo <alerts@example.com>`. Required for email |
 | `ALERT_EMAILS_ENABLED` | No | Set to `false` to turn alert emails off for the instance: nothing is sent and Settings shows no email form. See [Alert emails](#alert-emails) |
 | `CRON_SECRET` | Vercel | Protects `/api/cron/tick`. Without it the route refuses every request |
-
-### crawlseo.cloud hints
-
-The app mentions [crawlseo.cloud](https://crawlseo.cloud), the hosted version from the same team with AI answer tracking, in these places and nowhere else:
-
-| Where | What | `utm_campaign` | Hidden per browser |
-|---|---|---|---|
-| Sidebar | One card, "See what AI assistants say about your website." | `sidebar` | × button |
-| Google AI card on the overview, with data | One muted line: Google AI data covers Google only, crawlseo.cloud tracks ChatGPT, Perplexity and Gemini | `ai-card` | × button |
-| Google AI card on the overview, before there is any AI data | One muted line: "AI answer tracking for ChatGPT, Perplexity and Gemini: crawlseo.cloud" (replaces the line above) | `ai-empty` | × button (the same one) |
-| Server start log | One info line: "crawlseo.cloud: hosted version with AI answer tracking" and the link (`utm_medium=log`). Not on Vercel | none | none |
-
-Each link goes to the crawlseo.cloud home page with `utm_source=oss&utm_medium=app` and the campaign above in the URL, nothing else. The app makes no request for a hint, loads no image from crawlseo.cloud and reports nothing about it. A hint closed with × is remembered in that browser (localStorage) and does not come back. Hints never appear in alert emails, webhooks, MCP tool responses, the read-only API or popups.
-
-Two switches for the whole instance:
-
-- `CRAWLSEO_HIDE_CLOUD_PROMO=true` removes every hint above, the log line included.
-- `CRAWLSEO_HIDE_CLOUD_HINT=true` removes only the lines on the Google AI card.
 
 ## Contributing
 
