@@ -1,10 +1,10 @@
 # @crawlseo/mcp
 
-An MCP server for your crawlseo data in Claude, Cursor and other MCP clients.
+An MCP server for your crawlseo data in Claude, Cursor and other MCP clients that accept an access key.
 
 [crawlseo](https://github.com/crawlseo/crawlseo) is open-source, self-hosted SEO and AI visibility monitoring. This package lets an AI assistant read your sites' Google Search Console data, crawl issues, structured data and social tags, index status, Core Web Vitals and SEO opportunities, through 16 read-only tools.
 
-Hosted version with AI answer tracking: [crawlseo.cloud](https://crawlseo.cloud/?utm_source=oss&utm_medium=npm).
+Hosted version: [crawlseo.cloud](https://crawlseo.cloud/?utm_source=oss&utm_medium=npm).
 
 **Read-only.** Every tool reads through your crawlseo instance's API (`/api/v1`) with an access key, and only sends GET requests. No tool writes, queues or triggers anything: there is no tool to start a crawl or a sync. The server never connects to a database, and the key sees the sites of its own account only.
 
@@ -42,7 +42,7 @@ Clients such as Claude Desktop and Cursor take a JSON config like this one:
 }
 ```
 
-Over HTTP, a client needs to send the key as `Authorization: Bearer <key>`. There is no OAuth, so a client that only connects with OAuth cannot use it. Tested end to end with Claude Code.
+Over HTTP, a client sends the key as `Authorization: Bearer <key>`. Tested end to end with Claude Code.
 
 ## Environment
 
