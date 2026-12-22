@@ -883,6 +883,27 @@ export function isAudited(page: Pick<PageSnapshot, "indexable" | "statusCode">):
   return page.indexable || page.statusCode >= 400;
 }
 
+/** The page a page names as the original: its canonical, or itself. */
+function originalOf(page: Pick<PageSnapshot, "url" | "canonical">): string {
+  return page.canonical ?? page.url;
+}
+
+/**
+ * Of pages that share a title or a description, the ones that really are
+ * different pages. A filtered or sorted version that names the main page in
+ * its canonical tag is a copy on purpose, and the canonical is the fix we
+ * recommend, so it stands for the same original and is not counted. Fewer
+ * than two originals is no duplicate at all.
+ */
+export function duplicatePages<T extends Pick<PageSnapshot, "url" | "canonical">>(sharing: T[]): T[] {
+  const byOriginal = new Map<string, T>();
+  for (const page of sharing) {
+    const original = originalOf(page);
+    if (!byOriginal.has(original) || page.url === original) byOriginal.set(original, page);
+  }
+  return byOriginal.size > 1 ? [...byOriginal.values()] : [];
+}
+
 /**
  * The home page of a crawl: the page the seed URL led to, or the root path of
  * the site's host.
@@ -1661,21 +1682,22 @@ async function executeCrawl(
   const noindexPages = pages.length - audited.length;
 
   /* ---- Duplicate titles / descriptions ---- */
-  const byTitle = new Map<string, string[]>();
-  const byDesc = new Map<string, string[]>();
+  const byTitle = new Map<string, PageSnapshot[]>();
+  const byDesc = new Map<string, PageSnapshot[]>();
   for (const p of audited) {
     if (p.title) {
       const list = byTitle.get(p.title) || [];
-      list.push(p.url);
+      list.push(p);
       byTitle.set(p.title, list);
     }
     if (p.description) {
       const list = byDesc.get(p.description) || [];
-      list.push(p.url);
+      list.push(p);
       byDesc.set(p.description, list);
     }
   }
-  for (const [title, urls] of byTitle) {
+  for (const [title, sharing] of byTitle) {
+    const urls = duplicatePages(sharing).map((p) => p.url);
     if (urls.length > 1) {
       for (const url of urls) {
         issues.push({
@@ -1692,7 +1714,8 @@ async function executeCrawl(
       }
     }
   }
-  for (const [description, urls] of byDesc) {
+  for (const [description, sharing] of byDesc) {
+    const urls = duplicatePages(sharing).map((p) => p.url);
     if (urls.length > 1) {
       for (const url of urls) {
         issues.push({
@@ -1713,9 +1736,13 @@ async function executeCrawl(
   /* ---- Sitemap coverage & orphan detection ---- */
   const crawledSet = new Set(audited.map((p) => p.url));
   const sitemapSet = new Set(sitemapUrls);
-  const missingFromSitemap = [...crawledSet].filter(
-    (u) => sitemapSet.size > 0 && !sitemapSet.has(u)
-  );
+  // A sitemap lists originals, so a copy is not missing from it. A copy whose
+  // original was neither listed nor crawled still is: nothing else says so.
+  const missing = (p: PageSnapshot) => {
+    const original = originalOf(p);
+    return !sitemapSet.has(p.url) && !sitemapSet.has(original) && (original === p.url || !crawledSet.has(original));
+  };
+  const missingFromSitemap = sitemapSet.size > 0 ? [...new Set(audited.filter(missing).map((p) => p.url))] : [];
 
   const inlinkCount = new Map<string, number>();
   for (const p of pages) {

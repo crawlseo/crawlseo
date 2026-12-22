@@ -76,6 +76,13 @@ Notable changes per release. Releases before 0.3.3 are described on the
 
 ### Fixed
 
+- **A copy that names its original is not a duplicate.** A filtered or sorted
+  version of a page (`/blog?category=news` with a canonical tag to `/blog`)
+  was reported as a duplicate title and description, and as missing from the
+  sitemap, although a canonical tag is the fix we recommend. It now stands for
+  its original. Pages that share a title and are different originals are
+  reported as before, a wrong canonical included. Health scores of sites with
+  such pages go up at the next crawl.
 - **Search Console numbers you can trust.** The clicks, impressions,
   position and CTR cards, the traffic chart and the `/api/v1` and MCP
   overview now read Google's property totals per day (dimensions `date`
