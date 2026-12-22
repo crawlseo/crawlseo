@@ -344,7 +344,7 @@ seo.example.com {
 ### Manual
 
 ```bash
-# Prerequisites: Node.js 20+, PostgreSQL
+# Prerequisites: Node.js 22+ (24 recommended), PostgreSQL
 
 npm install
 cp .env.example .env.local

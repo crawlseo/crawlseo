@@ -3,7 +3,7 @@
 ## Quick Start
 
 ### Prerequisites
-- Node.js 20+
+- Node.js 22+ (CI and the Docker image run on 24)
 - Docker & Docker Compose (for PostgreSQL)
 - Google OAuth credentials (from Google Cloud Console)
 

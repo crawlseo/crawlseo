@@ -74,6 +74,21 @@ Notable changes per release. Releases before 0.3.3 are described on the
   Read through `GET /api/v1/sites/{siteId}/index-status` and the MCP tool
   `get_index_status`. `SCHEDULE_INDEX_STATUS_HOURS=0` turns it off.
 
+### Changed
+
+- **Node.js 24.** The Docker image and CI move from Node.js 20, which has had
+  no security updates since 30 April 2026, to Node.js 24 (supported until
+  April 2028) (#130). Nothing to do for the image; an install without Docker
+  needs Node.js 22 or newer.
+- **Library updates that close known security notices**, in the MCP server
+  library, the mail library, the input validator and what they bring along.
+  The `shadcn` command line tool is no longer installed with the app: it used
+  one stylesheet of it, which now lives in `app/shadcn.css`, and 180 packages
+  go with it. `dotenv`, which `prisma.config.ts` reads, is listed on its own
+  now.
+- The MCP server refuses a tool call with more than 200 input values.
+  `@crawlseo/mcp` asks for the updated libraries.
+
 ### Fixed
 
 - **Search Console numbers you can trust.** The clicks, impressions,
