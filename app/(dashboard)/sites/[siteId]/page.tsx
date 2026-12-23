@@ -44,6 +44,8 @@ export default async function SiteOverviewPage({ params }: SitePageProps) {
       domain: true,
       gscProperty: true,
       _count: { select: { keywords: true, pages: true } },
+      // The last finished import. The chart fetches its days itself, so it starts again when this changes.
+      gscImports: { where: { finishedAt: { not: null } }, orderBy: { finishedAt: "desc" }, take: 1, select: { id: true } },
     },
   });
 
@@ -110,7 +112,7 @@ export default async function SiteOverviewPage({ params }: SitePageProps) {
       ) : (
         <div className="flex flex-col gap-section">
           <DashboardMetrics siteId={siteId} days={days} />
-          <TrafficChart siteId={siteId} days={days} />
+          <TrafficChart key={site.gscImports[0]?.id} siteId={siteId} days={days} />
           {site.gscProperty && <HiddenQueriesCard siteId={siteId} days={days} />}
           {site.gscProperty && <AiSearchCard siteId={siteId} days={days} />}
 

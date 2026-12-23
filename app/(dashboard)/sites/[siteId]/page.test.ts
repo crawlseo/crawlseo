@@ -1,3 +1,4 @@
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -14,17 +15,22 @@ type Activity = {
   failed: { id: string; error: string | null; finishedAt: Date | null } | null;
 };
 const activity = vi.hoisted<Activity>(() => ({ active: null, failed: null }));
+const imports = vi.hoisted(() => ({ finished: [] as { id: string }[], asked: null as unknown }));
 
 vi.mock("@/lib/auth", () => ({ auth: async () => ({ user: { id: "user-1" } }) }));
 vi.mock("@/lib/db", () => ({
   db: {
     site: {
-      findUnique: async () => ({
-        userId: "user-1",
-        domain: "a.example",
-        gscProperty: "https://a.example/",
-        _count: counts,
-      }),
+      findUnique: async (query: { select: { gscImports: unknown } }) => {
+        imports.asked = query.select.gscImports;
+        return {
+          userId: "user-1",
+          domain: "a.example",
+          gscProperty: "https://a.example/",
+          _count: counts,
+          gscImports: imports.finished,
+        };
+      },
     },
     crawl: { findFirst: async () => null },
     vitalsReport: { findFirst: async () => null },
@@ -48,6 +54,7 @@ vi.mock("@/components/dashboard/top-keywords", () => ({ TopKeywords: () => null 
 vi.mock("@/components/dashboard/ai-search-card", () => ({ AiSearchCard: () => null }));
 vi.mock("@/components/dashboard/hidden-queries-card", () => ({ HiddenQueriesCard: () => null }));
 
+import { TrafficChart } from "@/components/dashboard/traffic-chart";
 import SiteOverviewPage from "./page";
 
 async function render(next: typeof counts): Promise<string> {
@@ -104,5 +111,45 @@ describe("site overview crawl status (#57)", () => {
     const html = await render({ keywords: 5, pages: 3 });
     expect(html).toContain("Queued");
     expect(html).not.toContain("Running");
+  });
+});
+
+// "Sync GSC" refreshes the page and the server reads every number again, but the
+// chart fetches its days in the browser: it kept the days from before the sync
+// until the page was reloaded. Its key decides whether a refresh starts it again.
+describe("clicks per day after a sync", () => {
+  function findChart(node: ReactNode): ReactElement | null {
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const found = findChart(child);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (!isValidElement<{ children?: ReactNode }>(node)) return null;
+    return node.type === TrafficChart ? node : findChart(node.props.children);
+  }
+
+  const chartAfter = async (finished: { id: string }[]) => {
+    Object.assign(counts, { keywords: 5, pages: 3 });
+    imports.finished = finished;
+    const chart = findChart(await SiteOverviewPage({ params: Promise.resolve({ siteId: "site-a" }) }));
+    expect(chart).not.toBeNull();
+    return chart!;
+  };
+
+  afterEach(() => {
+    imports.finished = [];
+  });
+
+  it("starts the chart again when a sync has finished, and leaves it alone otherwise", async () => {
+    const before = await chartAfter([{ id: "import-1" }]);
+    expect((await chartAfter([{ id: "import-1" }])).key).toBe(before.key);
+    expect((await chartAfter([{ id: "import-2" }])).key).not.toBe(before.key);
+  });
+
+  it("asks for the last finished import: one still running has brought nothing yet", async () => {
+    await chartAfter([]);
+    expect(imports.asked).toMatchObject({ where: { finishedAt: { not: null } }, orderBy: { finishedAt: "desc" }, take: 1 });
   });
 });

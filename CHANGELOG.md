@@ -83,6 +83,9 @@ Notable changes per release. Releases before 0.3.3 are described on the
   its original. Pages that share a title and are different originals are
   reported as before, a wrong canonical included. Health scores of sites with
   such pages go up at the next crawl.
+- **The clicks chart shows a sync at once.** After "Sync GSC" the cards on the
+  Overview had the new days and the chart below kept the old ones until the
+  page was reloaded.
 - **Search Console numbers you can trust.** The clicks, impressions,
   position and CTR cards, the traffic chart and the `/api/v1` and MCP
   overview now read Google's property totals per day (dimensions `date`
