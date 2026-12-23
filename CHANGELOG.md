@@ -83,6 +83,9 @@ Notable changes per release. Releases before 0.3.3 are described on the
   its original. Pages that share a title and are different originals are
   reported as before, a wrong canonical included. Health scores of sites with
   such pages go up at the next crawl.
+- **A large file is not a broken link.** A linked PDF, image or video over
+  10 MB was reported as a critical broken link although it answered. The crawl
+  now asks only whether a linked file answers and does not download it.
 - **The clicks chart shows a sync at once.** After "Sync GSC" the cards on the
   Overview had the new days and the chart below kept the old ones until the
   page was reloaded.

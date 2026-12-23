@@ -693,9 +693,13 @@ async function fetchPage(url: string, hooks: HopHooks): Promise<{
     hooks
   );
   try {
-    const buf = await readBodyCapped(r.res);
-    const bytes = buf.byteLength;
     const contentType = r.res.headers.get("content-type") || "";
+    // A linked file (a PDF, an image, a video) is not audited: that it answers is all the crawl asks. Its
+    // body stays unread, so a large one is neither downloaded nor reported as a broken link.
+    const isFile = r.res.status < 400 && !contentType.includes("html");
+    if (isFile) await r.res.body?.cancel().catch(() => {});
+    const buf = isFile ? new ArrayBuffer(0) : await readBodyCapped(r.res);
+    const bytes = buf.byteLength;
     const html =
       contentType.includes("html") || contentType.includes("xml")
         ? new TextDecoder("utf-8", { fatal: false }).decode(buf)
