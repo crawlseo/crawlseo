@@ -792,6 +792,53 @@ describe("sitemaps and robots.txt", () => {
     expect(report()?.samples).toEqual([{ url: "https://example.com/sitemap.xml" }]);
   });
 
+  it("does not report a page listed in the second sitemap robots.txt names", async () => {
+    routes = {
+      "https://example.com/robots.txt": text(
+        "User-agent: *\nAllow: /\nSitemap: https://example.com/sitemap.xml\nSitemap: https://example.com/blog/sitemap.xml\n"
+      ),
+      "https://example.com/": page("Home", ["/blog/a"]),
+      "https://example.com/sitemap.xml": xml(["https://example.com/"]),
+      "https://example.com/blog/sitemap.xml": xml(["https://example.com/blog/a"]),
+      "https://example.com/blog/a": page("A"),
+    };
+
+    await crawl();
+
+    expect(fetched("https://example.com/blog/a")).toBe(true);
+    expect(store.issues.filter((i) => i.type === "MISSING_SITEMAP")).toEqual([]);
+  });
+
+  it("crawls a page only the second sitemap robots.txt names leads to", async () => {
+    routes = {
+      "https://example.com/robots.txt": text(
+        "User-agent: *\nAllow: /\nSitemap: https://example.com/sitemap.xml\nSitemap: https://example.com/blog/sitemap.xml\n"
+      ),
+      "https://example.com/": page("Home"),
+      "https://example.com/sitemap.xml": xml(["https://example.com/"]),
+      "https://example.com/blog/sitemap.xml": xml(["https://example.com/blog/a"]),
+      "https://example.com/blog/a": page("A"),
+    };
+
+    await crawl();
+
+    expect(fetched("https://example.com/blog/a")).toBe(true);
+  });
+
+  it("does not guess the default locations when a sitemap robots.txt names has URLs", async () => {
+    routes = {
+      "https://example.com/robots.txt": text("User-agent: *\nAllow: /\nSitemap: https://example.com/pages.xml\n"),
+      "https://example.com/": page("Home"),
+      "https://example.com/pages.xml": xml(["https://example.com/"]),
+    };
+
+    await crawl();
+
+    expect(fetched("https://example.com/pages.xml")).toBe(true);
+    expect(fetched("https://example.com/sitemap.xml")).toBe(false);
+    expect(fetched("https://example.com/sitemap_index.xml")).toBe(false);
+  });
+
   it("fetches a Sitemap: line as written", async () => {
     routes = {
       "https://example.com/robots.txt": text("User-agent: *\nAllow: /\nSitemap: https://example.com/sitemaps/\n"),

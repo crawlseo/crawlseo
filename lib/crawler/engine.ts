@@ -1408,6 +1408,9 @@ async function executeCrawl(
 
   for (const smUrl of sitemapCandidates) {
     signal?.throwIfAborted();
+    // Every sitemap robots.txt names is read. The default locations are a
+    // guess, for when those gave no URL.
+    if (sitemapUrls.length && !seedRobots.sitemaps.includes(smUrl)) break;
     const xml = await sitemapText(smUrl);
     if (!xml) continue;
     if (xml.includes("<sitemapindex")) {
@@ -1425,7 +1428,6 @@ async function executeCrawl(
       appendAll(sitemapUrls, parseSitemapUrls(xml, origin));
       appendAll(exactSitemapUrls, parseSitemapLocs(xml));
     }
-    if (sitemapUrls.length) break;
   }
 
   sitemapUrls = [...new Set(sitemapUrls.filter((u) => sameHost(u, seedUrl)))];
