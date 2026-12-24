@@ -74,6 +74,17 @@ Notable changes per release. Releases before 0.3.3 are described on the
   Read through `GET /api/v1/sites/{siteId}/index-status` and the MCP tool
   `get_index_status`. `SCHEDULE_INDEX_STATUS_HOURS=0` turns it off.
 
+### Changed
+
+- **Library updates that close known security notices**, in the MCP server
+  library, the mail library, the input validator and what they bring along.
+  The `shadcn` command line tool is no longer installed with the app: it used
+  one stylesheet of it, which now lives in `app/shadcn.css`, and 180 packages
+  go with it. `dotenv`, which `prisma.config.ts` reads, is listed on its own
+  now.
+- The MCP server refuses a tool call with more than 200 input values.
+  `@crawlseo/mcp` asks for the updated libraries.
+
 ### Fixed
 
 - **Search Console numbers you can trust.** The clicks, impressions,

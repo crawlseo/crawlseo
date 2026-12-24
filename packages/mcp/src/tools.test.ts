@@ -159,6 +159,16 @@ describe("MCP tools", () => {
     await client.close();
   });
 
+  it("refuses a call with far more input values than any tool takes, without asking the API", async () => {
+    const client = await connect(f.keyA);
+    methods.length = 0;
+    const flood = { siteId: "site-a", extra: Array.from({ length: 300 }, (_, i) => i) };
+    const answer = await call(client, "get_keywords", flood).then((r) => r.text, (e: Error) => e.message);
+    expect(answer).toMatch(/more than the maximum of 200/);
+    expect(methods).toEqual([]);
+    await client.close();
+  });
+
   it("the package never reaches the database or the app's code", () => {
     const dir = __dirname;
     for (const file of readdirSync(dir).filter((n) => n.endsWith(".ts") && !n.endsWith(".test.ts"))) {

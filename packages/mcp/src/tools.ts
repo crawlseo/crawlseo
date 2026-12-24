@@ -438,9 +438,12 @@ export function registerTools(server: McpServer, api: ApiClient): void {
   );
 }
 
+/** The tools take a handful of plain values. A call with more values than this is refused before it is validated. */
+const MAX_INPUT_VALUES = 200;
+
 /** A crawlseo MCP server with every tool, reading through `api`. */
 export function createMcpServer(api: ApiClient, version: string): McpServer {
-  const server = new McpServer({ name: "crawlseo", version });
+  const server = new McpServer({ name: "crawlseo", version }, { maxToolInputElements: MAX_INPUT_VALUES });
   registerTools(server, api);
   return server;
 }
