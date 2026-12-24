@@ -74,6 +74,12 @@ Notable changes per release. Releases before 0.3.3 are described on the
   Read through `GET /api/v1/sites/{siteId}/index-status` and the MCP tool
   `get_index_status`. `SCHEDULE_INDEX_STATUS_HOURS=0` turns it off.
 
+### Changed
+
+- **Node.js 24.** The Docker image and CI move from Node.js 20, which reached
+  end of life on 30 April 2026, to Node.js 24 (#130). Self-hosters who use the
+  image have nothing to change.
+
 ### Fixed
 
 - **Search Console numbers you can trust.** The clicks, impressions,
