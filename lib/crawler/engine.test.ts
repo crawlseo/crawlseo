@@ -180,40 +180,54 @@ describe("issuesFromPage", () => {
 /*  computeHealthScore                                                 */
 /* ------------------------------------------------------------------ */
 
-function issue(severity: "CRITICAL" | "WARNING" | "INFO"): IssueInput {
-  return { url: "https://x.com", type: "BROKEN_LINK", severity, message: "test" };
+const pagesOf = (n: number) => Array.from({ length: n }, (_, i) => ({ url: `https://x.com/${i}`, indexable: true, statusCode: 200 }));
+
+function issue(severity: IssueInput["severity"], page = 0, type: IssueInput["type"] = "MISSING_ALT"): IssueInput {
+  return { url: `https://x.com/${page}`, type, severity, message: "test" };
 }
 
 describe("computeHealthScore", () => {
-  it("returns 100 for no issues", () => {
-    expect(computeHealthScore([], 10)).toBe(100);
+  it("is 100 without issues and 0 without pages", () => {
+    expect(computeHealthScore([], pagesOf(10))).toBe(100);
+    expect(computeHealthScore([], [])).toBe(0);
   });
 
-  it("returns 0 for zero pages", () => {
-    expect(computeHealthScore([], 0)).toBe(0);
+  it("a page is lost to a critical issue, loses 3/8 to a warning and 1/8 to an info", () => {
+    expect(computeHealthScore([issue("CRITICAL")], pagesOf(10))).toBe(90);
+    expect(computeHealthScore([issue("WARNING")], pagesOf(10))).toBe(96);
+    expect(computeHealthScore([issue("INFO")], pagesOf(10))).toBe(98);
   });
 
-  it("deducts 8 points per CRITICAL issue", () => {
-    expect(computeHealthScore([issue("CRITICAL")], 10)).toBe(92);
+  it("only the most severe issue of a page counts", () => {
+    expect(computeHealthScore([issue("INFO"), issue("CRITICAL"), issue("WARNING"), issue("WARNING")], pagesOf(10))).toBe(90);
   });
 
-  it("deducts 3 points per WARNING issue", () => {
-    expect(computeHealthScore([issue("WARNING")], 10)).toBe(97);
+  it("does not depend on the size of the site: the same share of pages is the same score", () => {
+    const share = (n: number) => computeHealthScore(pagesOf(n).flatMap((_, i) => (i % 10 === 0 ? [issue("CRITICAL", i)] : i % 2 === 0 ? [issue("WARNING", i)] : [])), pagesOf(n));
+    expect([share(20), share(200), share(2000)]).toEqual([75, 75, 75]);
   });
 
-  it("deducts 1 point per INFO issue", () => {
-    expect(computeHealthScore([issue("INFO")], 10)).toBe(99);
+  it("is 0 only when every page is lost, and 100 only when nothing was found", () => {
+    expect(computeHealthScore(pagesOf(20).map((_, i) => issue("CRITICAL", i)), pagesOf(20))).toBe(0);
+    expect(computeHealthScore([issue("INFO")], pagesOf(2000))).toBe(99);
   });
 
-  it("floors at 0, never goes negative", () => {
-    const many = Array.from({ length: 20 }, () => issue("CRITICAL"));
-    expect(computeHealthScore(many, 10)).toBe(0);
+  it("a URL that could not be fetched counts as a page", () => {
+    expect(computeHealthScore([{ ...issue("CRITICAL", 0, "BROKEN_LINK"), url: "https://x.com/gone" }], pagesOf(9))).toBe(90);
   });
 
-  it("handles mixed severities", () => {
-    const issues = [issue("CRITICAL"), issue("WARNING"), issue("INFO")];
-    // 100 - 8 - 3 - 1 = 88
-    expect(computeHealthScore(issues, 5)).toBe(88);
+  it("a site-wide problem costs the same on a large site as on a small one", () => {
+    const site = [issue("WARNING", 0, "MISSING_ROBOTS"), issue("WARNING", 0, "MISSING_SITEMAP"), issue("WARNING", 0, "MISSING_SITE_SCHEMA")];
+    expect(computeHealthScore(site, pagesOf(5))).toBe(91);
+    expect(computeHealthScore(site, pagesOf(2000))).toBe(91);
+    // A crawled page the sitemap does not list is that page's.
+    expect(computeHealthScore([issue("INFO", 0, "MISSING_SITEMAP")], pagesOf(10))).toBe(98);
+  });
+
+  it("leaves noindex pages out, and says nothing against a site that has no others", () => {
+    const hidden = { url: "https://x.com/hidden", indexable: false, statusCode: 200 };
+    expect(computeHealthScore([issue("CRITICAL")], [...pagesOf(10), hidden])).toBe(90);
+    expect(computeHealthScore([], [hidden])).toBe(100);
   });
 });
 

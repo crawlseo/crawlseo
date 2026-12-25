@@ -391,7 +391,7 @@ describe("severity and score", () => {
           { url: "u", type: "LLMS_TXT_INVALID", severity: "INFO", message: "m" },
           { url: "u", type: "LLMS_FULL_DUPLICATE", severity: "INFO", message: "m" },
         ],
-        1
+        [{ url: "u", indexable: true, statusCode: 200 }]
       )
     ).toBe(100);
   });

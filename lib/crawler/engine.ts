@@ -1178,17 +1178,50 @@ export function issuesToStore(issues: IssueInput[], limit: number): IssueInput[]
   return [...issues].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]).slice(0, limit);
 }
 
-export function computeHealthScore(issues: IssueInput[], pagesFound: number): number {
-  if (pagesFound === 0) return 0;
-  let score = 100;
+/** What a page loses to its most severe issue, in eighths of the page. */
+const PAGE_LOSS: Record<IssueSeverity, number> = { CRITICAL: 8, WARNING: 3, INFO: 1 };
+
+/** Points off for a problem of the whole site: it is one, however many pages there are. */
+const SITE_LOSS = 3;
+
+/** robots.txt, the sitemap and the home page's schema say something about the site, not about one page. */
+function isSiteWide(issue: Pick<IssueInput, "type" | "severity">): boolean {
+  return (
+    issue.type === "MISSING_ROBOTS" ||
+    issue.type === "MISSING_SITE_SCHEMA" ||
+    // INFO is one crawled page the sitemap does not list.
+    (issue.type === "MISSING_SITEMAP" && issue.severity === "WARNING")
+  );
+}
+
+/**
+ * The health score, 0 to 100: the share of pages without problems. A page
+ * with a critical issue counts as lost, one with a warning loses 3/8 and one
+ * with an info 1/8; only its most severe issue counts. So a site scores the
+ * same whether the crawl read 50 of its pages or 2,000. Each site-wide
+ * problem takes 3 points more. Rounded down: 100 means nothing was found.
+ *
+ * `pages` are the crawled ones; noindex pages are left out. A URL that could
+ * not be fetched is no crawled page, but has an issue and counts as one.
+ */
+export function computeHealthScore(
+  issues: IssueInput[],
+  pages: Pick<PageSnapshot, "url" | "indexable" | "statusCode">[]
+): number {
+  if (pages.length === 0) return 0;
+  const lossOf = new Map<string, number>(pages.filter(isAudited).map((p) => [p.url, 0]));
+  let siteLoss = 0;
   for (const issue of issues) {
     // Information only (llms.txt, social tags): never moves the score.
     if (!countsInHealthScore(issue.type)) continue;
-    if (issue.severity === "CRITICAL") score -= 8;
-    else if (issue.severity === "WARNING") score -= 3;
-    else score -= 1;
+    if (isSiteWide(issue)) siteLoss += SITE_LOSS;
+    else lossOf.set(issue.url, Math.max(lossOf.get(issue.url) ?? 0, PAGE_LOSS[issue.severity]));
   }
-  return Math.max(0, Math.min(100, Math.round(score)));
+  let lost = 0;
+  for (const loss of lossOf.values()) lost += loss;
+  const whole = PAGE_LOSS.CRITICAL * lossOf.size;
+  const score = whole === 0 ? 100 : Math.floor((100 * (whole - lost)) / whole);
+  return Math.max(0, score - siteLoss);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1728,33 +1761,31 @@ async function executeCrawl(
     return !isHome && (inlinkCount.get(p.url) || 0) === 0;
   });
 
-  for (const url of missingFromSitemap.slice(0, 50)) {
-    issues.push({
-      url,
-      type: "MISSING_SITEMAP",
-      severity: "INFO",
-      message: "Crawled page not listed in sitemap",
-      details: {
-        kind: "not_in_sitemap",
-        howToFix: REMEDIATION.MISSING_SITEMAP?.howToFix,
-      },
-    });
-  }
+  const unlistedIssues = missingFromSitemap.map((url): IssueInput => ({
+    url,
+    type: "MISSING_SITEMAP",
+    severity: "INFO",
+    message: "Crawled page not listed in sitemap",
+    details: {
+      kind: "not_in_sitemap",
+      howToFix: REMEDIATION.MISSING_SITEMAP?.howToFix,
+    },
+  }));
+  const orphanIssues = orphans.map((p): IssueInput => ({
+    url: p.url,
+    type: "MISSING_CANONICAL",
+    severity: "WARNING",
+    message: "Potential orphan page (no internal inlinks found)",
+    details: { kind: "orphan", contentScore: p.contentScore },
+  }));
 
-  for (const p of orphans.slice(0, 50)) {
-    issues.push({
-      url: p.url,
-      type: "MISSING_CANONICAL",
-      severity: "WARNING",
-      message: "Potential orphan page (no internal inlinks found)",
-      details: { kind: "orphan", contentScore: p.contentScore },
-    });
-  }
+  // The list shows at most 50 of each; the score counts them all.
+  const healthScore = computeHealthScore([...issues, ...unlistedIssues, ...orphanIssues], pages);
+  issues.push(...unlistedIssues.slice(0, 50), ...orphanIssues.slice(0, 50));
 
   const robotsReport = robots.report();
 
   /* ---- Compute scores ---- */
-  const healthScore = computeHealthScore(issues, pages.length);
   const avgContentScore =
     audited.length > 0
       ? Math.round(

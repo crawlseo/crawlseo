@@ -136,9 +136,10 @@ describe("health score and stored issues", () => {
     expect(countsInHealthScore("INVALID_OG_IMAGE")).toBe(false);
     expect(countsInHealthScore("MISSING_TWITTER_CARD")).toBe(false);
     expect(countsInHealthScore("INVALID_JSON_LD")).toBe(true);
+    const pages = [{ url: "u", indexable: true, statusCode: 200 }];
     const social = Array.from({ length: 300 }, () => issue("MISSING_TWITTER_CARD", "INFO"));
-    expect(computeHealthScore(social, 10)).toBe(100);
-    expect(computeHealthScore([issue("INVALID_JSON_LD", "WARNING"), issue("MISSING_SITE_SCHEMA", "WARNING")], 10)).toBe(94);
+    expect(computeHealthScore(social, pages)).toBe(100);
+    expect(computeHealthScore([issue("INVALID_JSON_LD", "WARNING"), issue("MISSING_SITE_SCHEMA", "WARNING")], pages)).toBe(59);
   });
 
   it("keeps the most severe issues when a crawl has more than the limit, in crawl order within a severity", () => {

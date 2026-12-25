@@ -16,7 +16,7 @@ vi.mock("@/lib/db", async () => {
 });
 
 import { createTestDb, type TestDb } from "@/lib/testing/pglite";
-import { runSiteCrawl } from "./engine";
+import { computeHealthScore, runSiteCrawl } from "./engine";
 import { getVisibleIssues } from "./issue-filter";
 import { getCrawlTags } from "./tag-summary";
 
@@ -171,8 +171,11 @@ describe("crawl with structured data and social tags", () => {
     stubSite();
     const withTags = await runSiteCrawl("s1", "quilltab.app", 50);
     const { issues } = await getVisibleIssues(db, withTags.crawlId, 500);
-    const scored = issues.filter((i) => !["MISSING_OG_TAGS", "INVALID_OG_IMAGE", "MISSING_TWITTER_CARD"].includes(i.type));
-    const penalty = scored.reduce((s, i) => s + (i.severity === "CRITICAL" ? 8 : i.severity === "WARNING" ? 3 : 1), 0);
-    expect(withTags.healthScore).toBe(Math.max(0, 100 - penalty));
+    const scored = issues
+      .filter((i) => !["MISSING_OG_TAGS", "INVALID_OG_IMAGE", "MISSING_TWITTER_CARD"].includes(i.type))
+      .map(({ url, type, severity, message }) => ({ url, type, severity, message }));
+    const pages = ["/", "/a", "/b", "/c"].map((path) => ({ url: `https://quilltab.app${path}`, indexable: true, statusCode: 200 }));
+    expect(scored.length).toBeLessThan(issues.length);
+    expect(withTags.healthScore).toBe(computeHealthScore(scored, pages));
   });
 });
