@@ -76,12 +76,6 @@ Notable changes per release. Releases before 0.3.3 are described on the
 
 ### Fixed
 
-- **Broken pages are read once.** A page with thousands of tags that never
-  close kept the parser busy for minutes, and the app with it when the worker
-  runs inside the web server. It takes well under a second now, with the same
-  findings. A crawl no longer keeps the source of every page in memory, reads
-  at most 50 MB of a sitemap and lists at most 50 addresses on each page of a
-  duplicate group.
 - **Search Console numbers you can trust.** The clicks, impressions,
   position and CTR cards, the traffic chart and the `/api/v1` and MCP
   overview now read Google's property totals per day (dimensions `date`
