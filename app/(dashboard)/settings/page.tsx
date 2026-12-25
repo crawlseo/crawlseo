@@ -136,7 +136,7 @@ export default async function SettingsPage({ searchParams }: Props) {
           <SectionHeading
             id="webhook-heading"
             title="Alert webhook"
-            description="Send fired alerts to your own endpoint, such as n8n, Zapier or a script of yours."
+            description="Sends new alerts to a web address of yours: one from Zapier or n8n, or a script you run."
           />
           <WebhookSection initial={webhook} />
         </section>
@@ -145,7 +145,7 @@ export default async function SettingsPage({ searchParams }: Props) {
           <SectionHeading
             id="email-heading"
             title="Email alerts"
-            description="Email fired alerts through the SMTP server this instance is set up with."
+            description="Get new alerts by email, through the SMTP server this instance is set up with."
           />
           <EmailSection initial={email} />
         </section>

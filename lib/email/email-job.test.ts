@@ -120,7 +120,7 @@ describe("alert fan-out", () => {
     expect(hookHits).toBe(1);
     expect(smtp.mails).toHaveLength(1);
     expect(smtp.mails[0].to).toEqual(["a@quilltab.app", "b@quilltab.app"]);
-    expect(smtp.mails[0].data).toContain("5 of 5 pages are noindex");
+    expect(smtp.mails[0].data).toContain("5 of 5 pages are set to noindex");
     expect((await emailStatus(db, "u1")).lastEmail).toMatchObject({ status: "sent", error: null });
   });
 

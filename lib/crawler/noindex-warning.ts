@@ -25,7 +25,7 @@ export function noindexWarning(noindexPages: number, fetchedPages: number): Noin
   return {
     noindexPages,
     fetchedPages,
-    message: `${noindexPages} of ${fetchedPages} pages are noindex. If that is not intended, search engines will drop them.`,
+    message: `${noindexPages} of ${fetchedPages} pages are set to noindex, which tells search engines to leave them out. If you did not mean that, remove noindex from them.`,
   };
 }
 

@@ -74,6 +74,15 @@ Notable changes per release. Releases before 0.3.3 are described on the
   Read through `GET /api/v1/sites/{siteId}/index-status` and the MCP tool
   `get_index_status`. `SCHEDULE_INDEX_STATUS_HOURS=0` turns it off.
 
+### Changed
+
+- **Alerts in plain words.** The Alerts page says when each alert comes ("When
+  clicks in the last 7 days fall by 20% or more against the 7 days before"),
+  what it said the last time and where a new one goes, instead of the stored
+  settings of the rule. The alert emails, the `message` of the webhook and the
+  site-wide noindex warning are full sentences with their numbers. The rules,
+  the webhook's `type` values and its headers are as before.
+
 ### Fixed
 
 - **Search Console numbers you can trust.** The clicks, impressions,

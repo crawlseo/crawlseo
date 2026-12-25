@@ -115,6 +115,12 @@ describe("alert email content", () => {
     expect(message.html).not.toContain("<b>on</b>");
   });
 
+  it("says when the site was checked as a date, in words anyone knows", () => {
+    expect(message.text.split("\n")[0]).toBe("crawlseo checked quilltab.app on 26 Oct 2026 05:00 UTC and found this:");
+    expect(message.html).toContain("crawlseo checked quilltab.app on 26 Oct 2026 05:00 UTC and found this:");
+    expect(message.text + message.html).not.toMatch(/2026-10-26|fired|instance/);
+  });
+
   it("has no image or tracking pixel and links only to the instance", () => {
     expect(message.html).not.toMatch(/<img|background=|url\(/i);
     const links = [...message.html.matchAll(/href="([^"]+)"/g), ...message.text.matchAll(/(https?:\/\/\S+)/g)].map((m) => m[1]);
@@ -134,5 +140,7 @@ describe("alert email content", () => {
   it("keeps the subject on one line", () => {
     const odd = alertEmail(["a@quilltab.app"], { fires: [{ ...FIRES[0], domain: "evil.example\r\nBcc: x@y.io" }], firedAt: "x" });
     expect(odd.subject).not.toMatch(/[\r\n]/);
+    // A stored time that is not one is left out.
+    expect(odd.text).not.toContain("NaN");
   });
 });

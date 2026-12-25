@@ -14,14 +14,14 @@ describe("noindexWarning", () => {
     expect(noindexWarning(80, 100)).toEqual({
       noindexPages: 80,
       fetchedPages: 100,
-      message: "80 of 100 pages are noindex. If that is not intended, search engines will drop them.",
+      message: "80 of 100 pages are set to noindex, which tells search engines to leave them out. If you did not mean that, remove noindex from them.",
     });
-    expect(noindexWarning(4, 5)?.message).toBe("4 of 5 pages are noindex. If that is not intended, search engines will drop them.");
+    expect(noindexWarning(4, 5)?.message).toBe("4 of 5 pages are set to noindex, which tells search engines to leave them out. If you did not mean that, remove noindex from them.");
   });
 
   it("warns at 100%, a single page included", () => {
     expect(noindexWarning(100, 100)?.noindexPages).toBe(100);
-    expect(noindexWarning(1, 1)?.message).toBe("1 of 1 pages are noindex. If that is not intended, search engines will drop them.");
+    expect(noindexWarning(1, 1)?.message).toBe("1 of 1 pages are set to noindex, which tells search engines to leave them out. If you did not mean that, remove noindex from them.");
   });
 
   it("is quiet without any fetched (2xx) page", () => {

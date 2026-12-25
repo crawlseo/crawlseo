@@ -25,7 +25,7 @@ describe("formatCrawlIssues noindex line (#105)", () => {
 });
 
 describe("formatCrawlIssues site-wide noindex warning (#106)", () => {
-  const message = "9 of 10 pages are noindex. If that is not intended, search engines will drop them.";
+  const message = "9 of 10 pages are set to noindex, which tells search engines to leave them out. If you did not mean that, remove noindex from them.";
 
   it("prints the warning above the counts when the instance sends one", () => {
     const out = formatCrawlIssues({ crawl, total: 0, bySeverity: {}, noindexPages: 9, noindexWarning: { message }, issues: [] });

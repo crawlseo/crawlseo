@@ -206,7 +206,7 @@ describe("Crawl / Audit page counts (#56)", () => {
       where: { crawlId: "c1", contentScore: { lt: 8 } },
       data: { indexable: false, noindexSource: "meta" },
     });
-    const warning = "8 of 10 pages are noindex. If that is not intended, search engines will drop them.";
+    const warning = "8 of 10 pages are set to noindex, which tells search engines to leave them out. If you did not mean that, remove noindex from them.";
     const link = 'href="/sites/s1/crawl?pages=noindex#crawled-pages"';
 
     const crawl = await renderCrawl();
@@ -231,7 +231,7 @@ describe("Crawl / Audit page counts (#56)", () => {
     });
     expect((await getCrawlPageStats(db, "c1")).noindex).toBe(19);
     const html = await renderCrawl();
-    expect(html).toContain("19 of 20 pages are noindex.");
+    expect(html).toContain("19 of 20 pages are set to noindex");
     expect(html).toMatch(/role="radio"[^>]*>noindex \(19\)</);
     expect(html).not.toContain("noindex (20)");
   });
@@ -239,8 +239,8 @@ describe("Crawl / Audit page counts (#56)", () => {
   it("no warning below 80% noindex", async () => {
     await crawlWithPages(100);
     await db.auditPage.updateMany({ where: { crawlId: "c1", contentScore: { lt: 79 } }, data: { indexable: false } });
-    expect(await renderCrawl()).not.toContain("pages are noindex.");
-    expect(await renderOverview()).not.toContain("pages are noindex.");
+    expect(await renderCrawl()).not.toContain("pages are set to noindex");
+    expect(await renderOverview()).not.toContain("pages are set to noindex");
   });
 
   it("?pages=noindex opens the table on its noindex filter", async () => {

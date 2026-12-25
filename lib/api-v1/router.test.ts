@@ -304,7 +304,7 @@ describe("endpoints", () => {
     expect(r.noindexWarning).toEqual({
       noindexPages: 4,
       fetchedPages: 5,
-      message: "4 of 5 pages are noindex. If that is not intended, search engines will drop them.",
+      message: "4 of 5 pages are set to noindex, which tells search engines to leave them out. If you did not mean that, remove noindex from them.",
     });
     expect(r.noindexPages).toBe(4);
   });

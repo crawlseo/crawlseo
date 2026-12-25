@@ -34,7 +34,7 @@ export function lastEmailLine(e: LastEmail): { ok: boolean; text: string } {
 }
 
 /**
- * Settings > Email alerts: the addresses fired alerts are emailed to, through
+ * Settings > Email alerts: the addresses new alerts are emailed to, through
  * the SMTP server the operator set in the environment, and an on/off switch.
  */
 export function EmailSection({ initial }: { initial: EmailStatus }) {
@@ -104,7 +104,7 @@ export function EmailSection({ initial }: { initial: EmailStatus }) {
       setStatus(next);
       setRecipients(next.recipients.join(", "));
       setOn(next.on);
-      setMessage({ ok: true, text: next.on ? "Saved. Fired alerts are emailed." : "Saved. Alert emails are off." });
+      setMessage({ ok: true, text: next.on ? "Saved. New alerts are emailed." : "Saved. Alert emails are off." });
     } catch {
       setMessage({ ok: false, text: "That did not work. Try again." });
     } finally {
@@ -129,7 +129,7 @@ export function EmailSection({ initial }: { initial: EmailStatus }) {
         </span>
         <div className={`min-w-0 flex-1 space-y-3 ${FORM_MAX_WIDTH}`}>
           <p className="text-small text-muted-foreground">
-            When alerts fire, this server emails them through its own SMTP server: plain text and simple HTML, with no
+            This server emails new alerts through its own SMTP server: plain text and simple HTML, with no
             tracking and no links except to this app. A failed email is retried a few times and never holds up a
             crawl or a sync.
           </p>
@@ -158,7 +158,7 @@ export function EmailSection({ initial }: { initial: EmailStatus }) {
               Up to 5 addresses, separated by commas.
             </p>
           </div>
-          <Switch checked={on} onCheckedChange={setOn} label="Email fired alerts" />
+          <Switch checked={on} onCheckedChange={setOn} label="Email new alerts" />
 
           {message && (
             <p

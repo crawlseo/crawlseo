@@ -7,7 +7,7 @@ import { firesToDeliver } from "./deliver";
 
 /**
  * Queues one webhook delivery and one email per site for alerts that fired
- * outside a job (Evaluate now), leaving out those already sent within the
+ * outside a job, leaving out those already sent within the
  * last day (firesToDeliver). Nothing for a channel the user has not set up.
  * The caller dispatches the returned jobs.
  */

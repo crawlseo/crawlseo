@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // The alerts-evaluate job evaluates one site's alerts. Real Prisma client on PGlite.
@@ -33,6 +33,7 @@ vi.mock("@/lib/seo-metrics", () => ({
 
 import { createTestDb, type TestDb } from "@/lib/testing/pglite";
 import { ensureDefaultAlerts, evaluateAlertsForUser } from "./evaluate";
+import { lastAlertMessages } from "./last-message";
 
 let t: TestDb;
 let db: PrismaClient;
@@ -87,7 +88,7 @@ describe("NOINDEX_SITEWIDE", () => {
     expect(fires).toEqual([
       expect.objectContaining({
         type: "NOINDEX_SITEWIDE",
-        message: "Most pages are noindex on n80.example: 8 of 10 pages are noindex. If that is not intended, search engines will drop them.",
+        message: "On n80.example, 8 of 10 pages are set to noindex, which tells search engines to leave them out. If you did not mean that, remove noindex from them.",
       }),
     ]);
   });
@@ -141,10 +142,14 @@ describe("ensureDefaultAlerts", () => {
 describe("TRAFFIC_DROP and POSITION_CHANGE", () => {
   let n = 0;
   /** A fresh site with one alert of the type, and the two periods the evaluation sees. */
-  async function evaluate(type: "TRAFFIC_DROP" | "POSITION_CHANGE", previous: Partial<Period>, current: Partial<Period>) {
+  async function evaluate(
+    type: "TRAFFIC_DROP" | "POSITION_CHANGE",
+    previous: Partial<Period>,
+    current: Partial<Period>,
+    config: Prisma.InputJsonValue = type === "TRAFFIC_DROP" ? { thresholdPct: -20 } : { thresholdPositions: -2 }
+  ) {
     const id = `m${++n}`;
     await db.site.create({ data: { id, userId: "u1", domain: `${id}.example` } });
-    const config = type === "TRAFFIC_DROP" ? { thresholdPct: -20 } : { thresholdPositions: -2 };
     await db.alert.create({ data: { userId: "u1", siteId: id, type, channel: "EMAIL", config } });
     metrics.previous = { clicks: 0, impressions: 0, avgPosition: 0, ...previous };
     metrics.current = { clicks: 0, impressions: 0, avgPosition: 0, ...current };
@@ -153,7 +158,7 @@ describe("TRAFFIC_DROP and POSITION_CHANGE", () => {
 
   it("fires when clicks fall from 100 to 0", async () => {
     const fires = await evaluate("TRAFFIC_DROP", { clicks: 100, impressions: 2000 }, { clicks: 0, impressions: 0 });
-    expect(fires).toEqual([expect.objectContaining({ type: "TRAFFIC_DROP", message: expect.stringContaining("-100.0%") })]);
+    expect(fires).toEqual([expect.objectContaining({ type: "TRAFFIC_DROP", message: `m${n}.example got no clicks from Google in the last 7 days, after 100 clicks in the 7 days before.` })]);
   });
 
   it("fires when clicks fall from 100 to 4", async () => {
@@ -182,7 +187,60 @@ describe("TRAFFIC_DROP and POSITION_CHANGE", () => {
       { clicks: 40, impressions: 1000, avgPosition: 5 },
       { clicks: 30, impressions: 900, avgPosition: 8 }
     );
-    expect(fires).toEqual([expect.objectContaining({ type: "POSITION_CHANGE", message: expect.stringContaining("by 3.0") })]);
+    expect(fires).toEqual([
+      expect.objectContaining({
+        type: "POSITION_CHANGE",
+        message: `On average m${n}.example stands 3 places lower in Google: position 8 over the last 28 days, 5 over the 28 days before.`,
+      }),
+    ]);
+  });
+
+  it("checks with the number the Alerts page writes, also when the config holds none", async () => {
+    const before = { clicks: 100, impressions: 2000 };
+    const drop = (clicks: number, config: Prisma.InputJsonValue) => evaluate("TRAFFIC_DROP", before, { clicks, impressions: 900 }, config);
+    expect(await drop(60, { thresholdPct: -50 })).toEqual([]);
+    expect(await drop(50, { thresholdPct: -50 })).toHaveLength(1);
+    // What an older version or a script may have left there: the default, 20%.
+    for (const config of [{}, { threshold: 20, period: 7 }, { thresholdPct: "much" }, [], "x"] as Prisma.InputJsonValue[]) {
+      expect(await drop(81, config)).toEqual([]);
+      expect(await drop(80, config)).toHaveLength(1);
+    }
+  });
+});
+
+describe("lastAlertMessages", () => {
+  it("gives what an alert said the last time it came, from the site's checks", async () => {
+    await db.site.create({ data: { id: "said", userId: "u1", domain: "said.example" } });
+    await db.site.create({ data: { id: "other", userId: "u1", domain: "other.example" } });
+    const day = (n: number) => new Date(Date.UTC(2026, 11, n, 6));
+    const check = (siteId: string, at: Date, fires: { alertId: string; message: string }[]) =>
+      db.job.create({
+        data: {
+          siteId,
+          type: "alerts-evaluate",
+          status: "SUCCEEDED",
+          source: "chain",
+          maxAttempts: 3,
+          createdAt: at,
+          // The check ends a moment after it stamped its alerts.
+          result: { fired: fires.length, fires, firedAt: new Date(at.getTime() + 40).toISOString() },
+        },
+      });
+    await check("said", day(20), [{ alertId: "clicks", message: "Older." }]);
+    await check("said", day(22), [{ alertId: "clicks", message: "Newer." }, { alertId: "crawl", message: "Crawl health 62/100 on said.example (31 issues)" }]);
+    await check("said", day(23), []);
+    await check("other", day(24), [{ alertId: "clicks", message: "Another site." }]);
+    await check("said", day(10), [{ alertId: "vitals", message: "Not the last time." }]);
+
+    const said = await lastAlertMessages(db, "said", [
+      { id: "clicks", lastFired: day(22) },
+      // Written before the messages were sentences.
+      { id: "crawl", lastFired: day(22) },
+      // The check that stamped it is gone.
+      { id: "vitals", lastFired: day(21) },
+      { id: "never", lastFired: null },
+    ]);
+    expect([...said]).toEqual([["clicks", "Newer."]]);
   });
 });
 

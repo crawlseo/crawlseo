@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { pendingNote, waitForJob, type JobView } from "@/lib/jobs/client";
@@ -12,7 +13,7 @@ type EvaluateResult = {
 
 export type EvaluateOutcome = { tone: "done" | "error"; text: string };
 
-/** What a finished evaluation of one site says: the alerts that fired and where they were sent. */
+/** What a finished check of one site says: the alerts it found and where they were sent. */
 export function evaluateJobOutcome(job: JobView): EvaluateOutcome {
   if (job.waiting) return { tone: "error", text: pendingNote(job) ?? "The check failed. Try again." };
   if (job.status !== "SUCCEEDED") {
@@ -20,12 +21,13 @@ export function evaluateJobOutcome(job: JobView): EvaluateOutcome {
   }
   const result = (job.result ?? {}) as EvaluateResult;
   const fires = result.fires ?? [];
-  if (fires.length === 0) return { tone: "done", text: "Checked. No alerts fired for this site." };
+  if (fires.length === 0) return { tone: "done", text: "Checked. Nothing to report for this site." };
   const channels = [result.webhook && "your webhook", result.email && "email"].filter(Boolean);
   // The job's follow-ups send them; an alert already sent within the last day is not sent again (firesToDeliver).
   const sent = channels.length ? ` Going to ${channels.join(" and ")}, except any already sent in the last day.` : "";
-  const count = fires.length === 1 ? "1 alert fired" : `${fires.length} alerts fired`;
-  return { tone: "done", text: `${count}: ${fires.map((f) => f.message).join(" · ")}.${sent}` };
+  const count = fires.length === 1 ? "1 alert" : `${fires.length} alerts`;
+  // Every message is a sentence of its own (lib/alerts/rules.ts).
+  return { tone: "done", text: `${count}. ${fires.map((f) => f.message).join(" ")}${sent}` };
 }
 
 /** Asks for an evaluation of one site: the job id, or what to tell the user when it could not start. */
@@ -42,6 +44,7 @@ export async function requestEvaluation(siteId: string): Promise<{ jobId: string
 
 /** Checks the alerts of this site now, with the job the scheduler runs after a sync or a crawl. */
 export function EvaluateAlertsButton({ siteId }: { siteId: string }) {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [outcome, setOutcome] = useState<EvaluateOutcome | null>(null);
 
@@ -61,6 +64,8 @@ export function EvaluateAlertsButton({ siteId }: { siteId: string }) {
         },
       });
       setOutcome(evaluateJobOutcome(job));
+      // The list under the button says when each alert last came.
+      router.refresh();
     } catch (e) {
       setOutcome({ tone: "error", text: e instanceof Error ? e.message : "The check failed." });
     } finally {
@@ -69,15 +74,15 @@ export function EvaluateAlertsButton({ siteId }: { siteId: string }) {
   }
 
   return (
-    <div className="flex flex-col items-end gap-1 text-right">
+    <div className="flex max-w-copy flex-col items-start gap-1">
       <Button size="sm" variant="secondary" disabled={loading} onClick={run}>
-        {loading ? "Checking…" : "Evaluate now"}
+        {loading ? "Checking…" : "Check now"}
       </Button>
       {/* Both regions are always in the page, so screen readers announce what is put in them. */}
-      <p role="status" className="max-w-sm text-xs text-muted-foreground sm:ml-auto">
+      <p role="status" className="text-small text-text">
         {outcome?.tone === "done" ? outcome.text : null}
       </p>
-      <p role="alert" className="max-w-sm text-xs text-danger sm:ml-auto">
+      <p role="alert" className="text-small text-danger">
         {outcome?.tone === "error" ? outcome.text : null}
       </p>
     </div>

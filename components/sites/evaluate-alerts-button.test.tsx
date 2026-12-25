@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { JobView } from "@/lib/jobs/client";
 import { EvaluateAlertsButton, evaluateJobOutcome, requestEvaluation } from "./evaluate-alerts-button";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+
 const job = (over: Partial<JobView>): JobView => ({
   id: "j1",
   type: "alerts-evaluate",
@@ -23,18 +25,23 @@ const job = (over: Partial<JobView>): JobView => ({
 });
 
 describe("evaluateJobOutcome", () => {
-  it("says nothing fired for this site", () => {
+  it("says there is nothing to report for this site", () => {
     expect(evaluateJobOutcome(job({ result: { fires: [] } }))).toEqual({
       tone: "done",
-      text: "Checked. No alerts fired for this site.",
+      text: "Checked. Nothing to report for this site.",
     });
   });
 
-  it("lists the alerts that fired and where they went", () => {
-    const out = evaluateJobOutcome(
-      job({ result: { fires: [{ message: "Traffic drop on a.example" }], webhook: true, email: true } })
-    );
-    expect(out).toEqual({ tone: "done", text: "1 alert fired: Traffic drop on a.example. Going to your webhook and email, except any already sent in the last day." });
+  it("says what each alert says and where it went", () => {
+    const fires = [{ message: "a.example got no clicks." }, { message: "The latest crawl of a.example found 3 issues." }];
+    expect(evaluateJobOutcome(job({ result: { fires: fires.slice(0, 1), webhook: true, email: true } }))).toEqual({
+      tone: "done",
+      text: "1 alert. a.example got no clicks. Going to your webhook and email, except any already sent in the last day.",
+    });
+    expect(evaluateJobOutcome(job({ result: { fires } }))).toEqual({
+      tone: "done",
+      text: "2 alerts. a.example got no clicks. The latest crawl of a.example found 3 issues.",
+    });
   });
 
   it("reports a failed job as an error", () => {
@@ -50,8 +57,8 @@ describe("EvaluateAlertsButton", () => {
     const html = renderToStaticMarkup(<EvaluateAlertsButton siteId="site-1" />);
     expect(html).toContain('role="status"');
     expect(html).toContain('role="alert"');
+    expect(html).toContain("Check now");
   });
-
 });
 
 describe("requestEvaluation", () => {

@@ -2,12 +2,16 @@ import { db } from "@/lib/db";
 import { getSitePeriodMetrics, type PeriodMetrics } from "@/lib/seo-metrics";
 import { getNoindexWarning } from "@/lib/crawler/noindex-warning";
 import type { AlertType, Prisma } from "@prisma/client";
-
-/**
- * A drop needs at least this many clicks in the PREVIOUS period: 4 to 0 is
- * noise, 100 to 0 is the outage the alert exists for.
- */
-export const TRAFFIC_DROP_MIN_PREVIOUS_CLICKS = 5;
+import {
+  alertMessage,
+  CRAWL_HEALTH_MIN,
+  POSITION_CHANGE_DAYS,
+  positionChangeThreshold,
+  TRAFFIC_DROP_DAYS,
+  TRAFFIC_DROP_MIN_PREVIOUS_CLICKS,
+  trafficDropThreshold,
+  VITALS,
+} from "./rules";
 
 /** A period with no clicks and no impressions has no data: nothing to compare against. */
 export function hasBaseline(previous: Pick<PeriodMetrics, "clicks" | "impressions">): boolean {
@@ -26,7 +30,8 @@ export type AlertFire = {
 
 /**
  * Evaluate enabled alerts for a user, or only those of one of their sites.
- * Lightweight rules for v1.
+ * Lightweight rules for v1. Their numbers and their words are in rules.ts,
+ * where the Alerts page reads them too.
  */
 export async function evaluateAlertsForUser(
   userId: string,
@@ -46,43 +51,38 @@ export async function evaluateAlertsForUser(
     const key = `${alert.siteId}:${alert.type}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const config = (alert.config || {}) as {
-      thresholdPct?: number;
-      thresholdPositions?: number;
-    };
 
     try {
       if (alert.type === "TRAFFIC_DROP") {
-        const { deltas, previous } = await getSitePeriodMetrics(alert.siteId, 7);
-        const threshold = config.thresholdPct ?? -20;
+        const { deltas, previous, current } = await getSitePeriodMetrics(alert.siteId, TRAFFIC_DROP_DAYS);
         if (
           hasBaseline(previous) &&
           previous.clicks >= TRAFFIC_DROP_MIN_PREVIOUS_CLICKS &&
-          deltas.clicks <= threshold
+          deltas.clicks <= trafficDropThreshold(alert.config)
         ) {
           fires.push({
             alertId: alert.id,
             type: alert.type,
             siteId: alert.siteId,
             domain: alert.site.domain,
-            message: `Traffic drop on ${alert.site.domain}: clicks ${deltas.clicks.toFixed(1)}% vs prior week`,
+            message: alertMessage.trafficDrop(alert.site.domain, current.clicks, previous.clicks),
           });
         }
       }
 
       if (alert.type === "POSITION_CHANGE") {
-        const { deltas, previous, current } = await getSitePeriodMetrics(alert.siteId, 28);
+        const { deltas, previous, current } = await getSitePeriodMetrics(alert.siteId, POSITION_CHANGE_DAYS);
         // avgPosition delta: positive = improved; fire when worsened (negative).
         // Without data in both periods there is no position to compare: an
         // empty period averages to 0, which reads as a fall of the whole position.
-        const threshold = config.thresholdPositions ?? -2;
+        const threshold = positionChangeThreshold(alert.config);
         if (hasBaseline(previous) && hasBaseline(current) && deltas.avgPosition <= threshold) {
           fires.push({
             alertId: alert.id,
             type: alert.type,
             siteId: alert.siteId,
             domain: alert.site.domain,
-            message: `Avg position worsened by ${Math.abs(deltas.avgPosition).toFixed(1)} on ${alert.site.domain}`,
+            message: alertMessage.positionChange(alert.site.domain, current.avgPosition, previous.avgPosition),
           });
         }
       }
@@ -92,13 +92,13 @@ export async function evaluateAlertsForUser(
           where: { siteId: alert.siteId, status: "COMPLETED" },
           orderBy: { finishedAt: "desc" },
         });
-        if (latest && (latest.healthScore ?? 100) < 70) {
+        if (latest && latest.healthScore !== null && latest.healthScore < CRAWL_HEALTH_MIN) {
           fires.push({
             alertId: alert.id,
             type: alert.type,
             siteId: alert.siteId,
             domain: alert.site.domain,
-            message: `Crawl health ${latest.healthScore}/100 on ${alert.site.domain} (${latest.issuesFound} issues)`,
+            message: alertMessage.crawlHealth(alert.site.domain, latest.healthScore, latest.issuesFound),
           });
         }
       }
@@ -116,7 +116,7 @@ export async function evaluateAlertsForUser(
             type: alert.type,
             siteId: alert.siteId,
             domain: alert.site.domain,
-            message: `Most pages are noindex on ${alert.site.domain}: ${warning.message}`,
+            message: `On ${alert.site.domain}, ${warning.message}`,
           });
         }
       }
@@ -125,18 +125,19 @@ export async function evaluateAlertsForUser(
         const recent = await db.vitalsReport.findMany({
           where: { siteId: alert.siteId },
           orderBy: { date: "desc" },
-          take: 5,
+          take: VITALS.latest,
         });
         const bad = recent.filter(
-          (v) => (v.lcp && v.lcp > 2.5) || (v.cls && v.cls > 0.1) || (v.perfScore && v.perfScore < 50)
+          (v) =>
+            (v.lcp && v.lcp > VITALS.lcpSeconds) || (v.cls && v.cls > VITALS.cls) || (v.perfScore && v.perfScore < VITALS.perfScore)
         );
-        if (bad.length >= 2) {
+        if (bad.length >= VITALS.poor) {
           fires.push({
             alertId: alert.id,
             type: alert.type,
             siteId: alert.siteId,
             domain: alert.site.domain,
-            message: `Core Web Vitals degraded on ${alert.site.domain} (${bad.length} recent poor reports)`,
+            message: alertMessage.vitals(alert.site.domain, bad.length, recent.length),
           });
         }
       }

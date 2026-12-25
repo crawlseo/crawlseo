@@ -39,7 +39,7 @@ function randomSecret(): string {
 
 /**
  * Settings > Alert webhook: one URL per account that gets a signed JSON POST
- * whenever alerts fire. Test sends a test event with the values in the form.
+ * for every new alert. Test sends a test event with the values in the form.
  */
 export function WebhookSection({ initial }: { initial: WebhookStatus }) {
   const id = useId();
@@ -90,7 +90,7 @@ export function WebhookSection({ initial }: { initial: WebhookStatus }) {
       setUrl(next.url ?? "");
       setSecret("");
       setGenerated(false);
-      setMessage({ ok: true, text: kind === "save" ? "Webhook saved. Fired alerts are sent to it." : "Webhook removed." });
+      setMessage({ ok: true, text: kind === "save" ? "Webhook saved. New alerts are sent to it." : "Webhook removed." });
     } catch {
       setMessage({ ok: false, text: "That did not work. Try again." });
     } finally {
@@ -115,7 +115,7 @@ export function WebhookSection({ initial }: { initial: WebhookStatus }) {
         </span>
         <div className={`min-w-0 flex-1 space-y-3 ${FORM_MAX_WIDTH}`}>
           <p className="text-[13px] leading-5 text-muted-foreground">
-            When alerts fire, crawlseo sends a JSON POST to this URL, signed with your secret in the{" "}
+            For a new alert, crawlseo sends a JSON POST to this URL, signed with your secret in the{" "}
             <code className="font-data">X-Crawlseo-Signature</code> header.
             {status.serverless
               ? " A failed delivery is retried after 2, 10 and 30 seconds, then at the next cron run."

@@ -146,7 +146,7 @@ noindex pages follow the rule above: their tags are stored, but they have no iss
 | 🔗 | **Backlinks** | Backlink profile, referring domains, anchor text, dofollow/nofollow analysis |
 | 📊 | **Rank Tracking** | Historical position snapshots with saved keywords and notes |
 | 💡 | **SEO Opportunities** | Striking distance keywords, low CTR, content decay, cannibalization detection |
-| 🔔 | **Alerts** | Traffic drops, position drops, low crawl health, sites that are mostly noindex and degraded vitals. Checked after each sync and crawl and when you press Evaluate now, shown in the app, and sent to your [webhook](#alert-webhooks) and [email](#alert-emails) if you set them up |
+| 🔔 | **Alerts** | Fewer clicks, lower positions, low crawl health, sites that are mostly noindex and poor vitals, each rule in plain words. Checked after each sync and crawl and when you press Check now, shown in the app, and sent to your [webhook](#alert-webhooks) and [email](#alert-emails) if you set them up |
 | 📥 | **CSV Export** | Export keywords and pages data for offline analysis |
 
 GSC syncs, crawls and Core Web Vitals checks run when you start them in the app, and also on a schedule; see [Background jobs](#background-jobs).
@@ -455,7 +455,7 @@ No rows from Google means no AI impressions in the period, not an error. `SCHEDU
 ### Alert webhooks
 
 Alerts are checked after each GSC or Bing sync, after each crawl and when you
-click Evaluate now on a site's Alerts page. To get the ones that fire outside the app, set a
+click Check now on a site's Alerts page. To get new ones outside the app, set a
 webhook in **Settings > Alert webhook**: a URL of your own (n8n, Zapier, Make, a
 small script) and a signing secret of at least 16 characters (Generate makes
 one; copy it before you save, it is not shown again). **Send test** sends one
@@ -473,7 +473,7 @@ Each delivery is a JSON POST:
     {
       "id": "cmgy...",
       "type": "TRAFFIC_DROP",
-      "message": "Traffic drop on example.com: clicks -34.2% vs prior week",
+      "message": "Clicks from Google to example.com fell by 34%: 66 clicks in the last 7 days, after 100 in the 7 days before.",
       "previousFiredAt": null
     }
   ],
@@ -602,7 +602,7 @@ environment: it is never stored in the database, never returned by an API,
 never shown in Settings and never logged (errors are shown without it).
 
 Each user then opens **Settings > Email alerts**, enters up to 5 addresses,
-turns on **Email fired alerts** and saves. **Send test** sends one test
+turns on **Email new alerts** and saves. **Send test** sends one test
 email to the addresses in the form and shows the SMTP server's answer.
 
 **Recipients are not verified.** On an instance with open sign-up, any user

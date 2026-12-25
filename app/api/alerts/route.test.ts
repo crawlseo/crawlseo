@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// "Evaluate now" on a site page checks that site, through the per-site job the scheduler queues.
+// "Check now" on the Alerts page checks that site, through the per-site job the scheduler queues.
 // Nothing here evaluates every site of the account.
 
 const { db, auth, ensureDefaultAlerts, evaluateAlertsForUser, requestSiteJob, dispatchJob } = vi.hoisted(() => ({
