@@ -105,14 +105,6 @@ check (#116), noindex count fix.
 
 ### Changed
 
-- **The health score is the share of pages without problems.** It was 100
-  minus points for every issue, so a site with a few hundred pages and one
-  small thing on each got 0, and one with ten pages and the same problem got
-  90. Now a page with a critical issue counts as lost, one with a warning
-  loses 3/8 and one with an info 1/8 (only its most severe issue counts), and
-  a missing robots.txt, sitemap or site schema takes 3 points each. Every
-  score changes at the next crawl; the ones stored stay as they are. The low
-  crawl health alert keeps its line at 70.
 - **New design system.** One token set in `app/globals.css`: a tinted app
   background with white panels, a type scale, named spacing steps and a
   centred 1200 px page column. `components/ui` has one component per job:
