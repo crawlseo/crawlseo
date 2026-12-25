@@ -125,3 +125,43 @@ test("a dialog is modal and keeps Tab inside it", async ({ page, context, baseUR
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+test.describe("page addresses", () => {
+  test("show the path, and the whole address on keyboard focus and on hover", async ({ page, context, baseURL }) => {
+    const siteId = await signIn(context, baseURL!);
+    await page.goto(`/sites/${siteId}/pages`);
+    await page.waitForLoadState("networkidle");
+
+    const link = page.getByRole("region", { name: "Pages table" }).getByRole("link").nth(1);
+    const address = (await link.getAttribute("href"))!;
+    await expect(link).toHaveText(new URL(address).pathname);
+    const full = page.getByText(address, { exact: true });
+
+    // From the link before it, so the focus comes from the keyboard.
+    await page.getByRole("region", { name: "Pages table" }).getByRole("link").first().focus();
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect(full).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(full).toBeHidden();
+
+    await page.getByRole("heading", { level: 1 }).click();
+    await link.hover();
+    await expect(full).toBeVisible();
+  });
+
+  test.describe("on a touch screen", () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test("a button next to the link shows the whole address", async ({ page, context, baseURL }) => {
+      const siteId = await signIn(context, baseURL!);
+      await page.goto(`/sites/${siteId}/pages`);
+      await page.waitForLoadState("networkidle");
+
+      const table = page.getByRole("region", { name: "Pages table" });
+      const address = (await table.getByRole("link").first().getAttribute("href"))!;
+      await table.getByRole("button", { name: /^Full address of/ }).first().tap();
+      await expect(page.getByText(address, { exact: true })).toBeVisible();
+    });
+  });
+});

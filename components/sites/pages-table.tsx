@@ -18,8 +18,10 @@ import {
   type PositionFilter,
 } from "@/components/ui/data-table";
 import { Pill, type PillTone } from "@/components/ui/pill";
+import { PageAddress, PageAddressPopups } from "@/components/sites/page-address";
 import { formatDay } from "@/lib/format";
 import { formatShare, NOT_AVAILABLE_TEXT } from "@/lib/hidden-queries-core";
+import { pageHref, pageLabels } from "@/lib/page-label";
 
 const HEADERS: MetricHeader[] = [
   { label: "URL", sortKey: "url", defaultDir: "asc" },
@@ -133,6 +135,8 @@ export function PagesTable({
     return c;
   }, [rows]);
 
+  const labels = useMemo(() => pageLabels(rows.map((r) => r.url), domain), [rows, domain]);
+
   const filtered = useMemo(() => {
     const out = rows.filter((p) => {
       if (deferredSearch && !p.url.toLowerCase().includes(deferredSearch)) return false;
@@ -236,65 +240,53 @@ export function PagesTable({
           headers={headers}
           footer={`Showing ${filtered.length} of ${rows.length} pages · sorted by ${sortLabel(headers, sort)}${indexChecked ? ` · index status checked ${indexChecked}` : ""} · Hidden: share of the page's clicks from queries Search Console keeps private${hiddenAvailable ? "" : `, ${NOT_AVAILABLE_TEXT.toLowerCase()}`}`}
         >
-          {filtered.map((page) => {
-            const href = page.url.startsWith("http")
-              ? page.url
-              : `https://${domain}${page.url.startsWith("/") ? "" : "/"}${page.url}`;
-
-            return (
-              <tr key={page.url} className="transition-colors hover:bg-surface-hover">
-                <td className="max-w-xl px-4 py-[11px]">
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-link break-all font-data text-[12px]"
-                  >
-                    {page.url}
-                  </a>
-                </td>
-                <td className="px-4 py-[11px] text-right">
-                  {page.position == null ? <Empty /> : <PositionBadge position={page.position} />}
-                </td>
-                <td className="px-4 py-[11px] text-right">
-                  {page.clicks == null ? <Empty /> : <NumCell value={page.clicks} />}
-                </td>
-                <td className="px-4 py-[11px] text-right">
-                  {page.impressions == null ? <Empty /> : <NumCell value={page.impressions} />}
-                </td>
-                <td className="px-4 py-[11px] text-right">
-                  {page.ctr == null ? <Empty /> : <CtrCell ctr={page.ctr} />}
-                </td>
-                <td className="px-4 py-[11px] text-right">
-                  <HiddenCell hidden={page.hidden} />
-                </td>
-                <td className="px-4 py-[11px] text-right">
-                  <NumCell value={page.aiClicks} />
-                </td>
-                <td className="px-4 py-[11px] text-right">
-                  <NumCell value={page.aiImpressions} />
-                </td>
-                {indexChecked && (
-                  <>
-                    <td className="px-4 py-[11px]">
-                      {page.indexState ? (
-                        <Pill tone={INDEX_STATES[page.indexState].tone} title={indexTitle(page)}>
-                          {INDEX_STATES[page.indexState].label}
-                        </Pill>
-                      ) : (
-                        <Pill tone="gap">Not checked</Pill>
-                      )}
-                    </td>
-                    <td className="px-4 py-[11px] font-data text-[12px] whitespace-nowrap text-muted-foreground">
-                      {page.lastCrawlTime ? formatDay(page.lastCrawlTime, { year: true }) : page.indexState ? "Never" : <Empty />}
-                    </td>
-                  </>
-                )}
-              </tr>
-            );
-          })}
+          {filtered.map((page) => (
+            <tr key={page.url} className="transition-colors hover:bg-surface-hover">
+              <td className="max-w-xl min-w-52 py-[11px] pr-2 pl-4 lg:min-w-36">
+                <PageAddress href={pageHref(page.url, domain)} label={labels.get(page.url) ?? page.url} />
+              </td>
+              <td className="px-4 py-[11px] text-right">
+                {page.position == null ? <Empty /> : <PositionBadge position={page.position} />}
+              </td>
+              <td className="px-4 py-[11px] text-right">
+                {page.clicks == null ? <Empty /> : <NumCell value={page.clicks} />}
+              </td>
+              <td className="px-4 py-[11px] text-right">
+                {page.impressions == null ? <Empty /> : <NumCell value={page.impressions} />}
+              </td>
+              <td className="px-4 py-[11px] text-right">
+                {page.ctr == null ? <Empty /> : <CtrCell ctr={page.ctr} />}
+              </td>
+              <td className="px-4 py-[11px] text-right">
+                <HiddenCell hidden={page.hidden} />
+              </td>
+              <td className="px-4 py-[11px] text-right">
+                <NumCell value={page.aiClicks} />
+              </td>
+              <td className="px-4 py-[11px] text-right">
+                <NumCell value={page.aiImpressions} />
+              </td>
+              {indexChecked && (
+                <>
+                  <td className="px-4 py-[11px]">
+                    {page.indexState ? (
+                      <Pill tone={INDEX_STATES[page.indexState].tone} title={indexTitle(page)}>
+                        {INDEX_STATES[page.indexState].label}
+                      </Pill>
+                    ) : (
+                      <Pill tone="gap">Not checked</Pill>
+                    )}
+                  </td>
+                  <td className="px-4 py-[11px] font-data text-[12px] whitespace-nowrap text-muted-foreground">
+                    {page.lastCrawlTime ? formatDay(page.lastCrawlTime, { year: true }) : page.indexState ? "Never" : <Empty />}
+                  </td>
+                </>
+              )}
+            </tr>
+          ))}
         </MetricTable>
       )}
+      <PageAddressPopups />
     </div>
   );
 }
