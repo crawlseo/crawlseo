@@ -3,7 +3,18 @@
 Notable changes per release. Releases before 0.3.3 are described on the
 [releases page](https://github.com/crawlseo/crawlseo/releases).
 
-## Unreleased
+## 0.4.1 (2026-12-29)
+
+v0.4.1: Search Console numbers from Google's property totals, Google AI
+Overviews and AI Mode data, hidden queries, index status history, structured
+data and social tags in the crawl, and security updates.
+
+**Upgrading.** Six additive migrations run when the container starts. The
+first Search Console sync afterwards fetches 184 days of totals and 56 days of
+detail; until it is done the cards show the old sums with a "Partial data"
+note. New on the schedule: a daily index status check through Google's URL
+Inspection API, up to 500 URLs a site a day
+(`SCHEDULE_INDEX_STATUS_HOURS=0` turns it off).
 
 ### Added
 
@@ -97,6 +108,25 @@ Notable changes per release. Releases before 0.3.3 are described on the
   Migration `20261214000000_gsc_totals_coverage` is additive. The first sync
   after the upgrade backfills 184 days of totals and 56 days of detail;
   until then the cards show the old sums with a "Partial data" note.
+- **Alerts.** The traffic drop alert also fires when clicks fall to zero, and
+  traffic and position alerts wait until there is a previous period to compare
+  with. "Evaluate now" reports what fired (#125).
+- **Backlinks.** Links found by the crawl are shown as outbound links, not as
+  backlinks. Not connected, failed and empty each say so (#125).
+- **Keyboard and contrast.** Focus outlines are visible again, a skip link and
+  keyboard handling for the mobile menu, labels on every input, tables that
+  scroll by keyboard, stronger colours for buttons, borders and warnings, and
+  a title for every page (#121).
+
+### Security
+
+- **Next.js 16.5.1** closes the published advisories for 16.0.0 to 16.4.4
+  (#127).
+- **Auth.js** (`next-auth` 5.0.0-beta.32, `@auth/core` 0.41.3) closes the
+  published advisories, among them auth checks that failed open on a provider
+  configuration error (#128).
+- `/api/health` no longer returns database error text, and `.dockerignore`
+  keeps every `.env*` file out of an image you build yourself (#125).
 
 ## 0.4.0 (2026-12-08)
 

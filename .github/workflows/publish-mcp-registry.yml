@@ -1,0 +1,59 @@
+name: Publish to the MCP registry
+
+# Lists packages/mcp/server.json in the official MCP registry
+# (registry.modelcontextprotocol.io). Started by hand after a release, once
+# @crawlseo/mcp of the same version is on npm. No secret: the registry accepts
+# GitHub's OIDC token as proof that the job runs in the crawlseo organization.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  MCP_PUBLISHER_VERSION: v1.8.28
+
+jobs:
+  publish:
+    name: Publish server.json
+    if: github.repository == 'crawlseo/crawlseo' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Require the npm version in server.json
+        working-directory: packages/mcp
+        run: |
+          set -euo pipefail
+          name=$(jq -r '.packages[0].identifier' server.json)
+          version=$(jq -r '.packages[0].version' server.json)
+          npm view "$name@$version" version | grep -qx "$version" || {
+            echo "::error::$name@$version is not on npm yet"; exit 1; }
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+
+      - name: Publish
+        working-directory: packages/mcp
+        run: |
+          "$GITHUB_WORKSPACE/mcp-publisher" validate
+          "$GITHUB_WORKSPACE/mcp-publisher" login github-oidc
+          "$GITHUB_WORKSPACE/mcp-publisher" publish
