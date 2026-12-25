@@ -250,6 +250,18 @@ Tested end to end with Claude Code.
 
 The MCP talks only to your own instance, so it adds no outside service to [Your data stays yours](#your-data-stays-yours). `inspect_url` (and `GET /api/v1/sites/{siteId}/url-inspection?url=`) has your instance ask Google's URL Inspection API about that one URL (the Google row in that table); the result is not stored, and each call counts toward Google's URL Inspection quota for the property.
 
+## A skill for Claude, Cursor and ChatGPT
+
+[`skills/crawlseo/SKILL.md`](skills/crawlseo/SKILL.md) is a file for your own AI assistant. It works without a crawlseo install: the assistant checks whether AI search bots can read your site, writes the questions your buyers ask, and helps you sort the answers you collect by hand: who is named, and which pages are cited.
+
+```bash
+npx skills add crawlseo/crawlseo
+```
+
+That installs it for Claude Code, Cursor and other assistants that read [Agent Skills](https://agentskills.io). In the Claude app, put the `crawlseo` folder in a ZIP file and upload it under **Customize > Skills**. Anywhere else, paste the text of the file into a chat. Then ask: "Does AI name my site? example.com".
+
+The file sends nothing to crawlseo and contains no script.
+
 ## Tech Stack
 
 | Layer | Technology |
