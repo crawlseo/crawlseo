@@ -260,7 +260,7 @@ npx skills add crawlseo/crawlseo
 
 That installs it for Claude Code, Cursor and other assistants that read [Agent Skills](https://agentskills.io). In the Claude app, put the `crawlseo` folder in a ZIP file and upload it under **Customize > Skills**. Anywhere else, paste the text of the file into a chat. Then ask: "Does AI name my site? example.com".
 
-The file sends nothing to crawlseo and contains no script.
+The file sends nothing to crawlseo. The few commands in it only read the public pages of the site you name.
 
 ## Tech Stack
 
