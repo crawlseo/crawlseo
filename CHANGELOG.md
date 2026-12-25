@@ -9,12 +9,16 @@ v0.4.1: Search Console numbers from Google's property totals, Google AI
 Overviews and AI Mode data, hidden queries, index status history, structured
 data and social tags in the crawl, and security updates.
 
-**Upgrading.** Six additive migrations run when the container starts. The
+**Upgrading.** Six additive migrations run when the container starts;
+[Upgrade](README.md#upgrade) in the README has the steps, with a backup. The
 first Search Console sync afterwards fetches 184 days of totals and 56 days of
 detail; until it is done the cards show the old sums with a "Partial data"
 note. New on the schedule: a daily index status check through Google's URL
 Inspection API, up to 500 URLs a site a day
-(`SCHEDULE_INDEX_STATUS_HOURS=0` turns it off).
+(`SCHEDULE_INDEX_STATUS_HOURS=0` turns it off). Every health score changes at
+the next crawl, because it is counted in a new way (see Fixed). Most go up; a
+small site with a warning on nearly every page goes down and can fall under
+the 70 of the low crawl health alert.
 
 ### Added
 
@@ -108,6 +112,25 @@ Inspection API, up to 500 URLs a site a day
   Migration `20261214000000_gsc_totals_coverage` is additive. The first sync
   after the upgrade backfills 184 days of totals and 56 days of detail;
   until then the cards show the old sums with a "Partial data" note.
+- **The health score no longer depends on the size of the site.** It was 100
+  minus points for every issue, so a site with a few hundred pages and one
+  small thing on each got 0, and one with ten pages and the same problem got
+  90. Now it is the share of pages without problems: a page with a critical
+  issue counts as lost, one with a warning loses 3/8 and one with an info 1/8
+  (only its most severe issue counts), and a missing robots.txt, sitemap or
+  site schema takes 3 points each. The scores of earlier crawls stay as they
+  are, and the low crawl health alert keeps its line at 70.
+- **Broken pages are read once.** A page with thousands of tags that never
+  close kept the parser busy for minutes, and the app with it when the worker
+  runs inside the web server. It takes well under a second now, with the same
+  findings. A crawl no longer keeps the source of every page in memory, reads
+  at most 50 MB of a sitemap and lists at most 50 addresses on each page of a
+  duplicate group.
+- **A fresh install from source works as the README says.** The Prisma CLI did
+  not read `.env.local`, so `npx prisma migrate dev` and `migrate deploy`
+  stopped at "Environment variable not found: DATABASE_URL". It now reads
+  `.env.local`, then `.env`, as the app does. Docker installs were not
+  affected.
 - **Alerts.** The traffic drop alert also fires when clicks fall to zero, and
   traffic and position alerts wait until there is a previous period to compare
   with. "Evaluate now" reports what fired (#125).
@@ -125,6 +148,13 @@ Inspection API, up to 500 URLs a site a day
 - **Auth.js** (`next-auth` 5.0.0-beta.32, `@auth/core` 0.41.3) closes the
   published advisories, among them auth checks that failed open on a provider
   configuration error (#128).
+- **Library updates that close known security notices**, in the MCP server
+  library, the mail library, the input validator and what they bring along.
+  The `shadcn` command line tool is no longer installed with the app: it used
+  one stylesheet of it, which now lives in `app/shadcn.css`, and 180 packages
+  go with it.
+- The MCP server refuses a tool call with more than 200 input values.
+  `@crawlseo/mcp` asks for the updated libraries.
 - `/api/health` no longer returns database error text, and `.dockerignore`
   keeps every `.env*` file out of an image you build yourself (#125).
 

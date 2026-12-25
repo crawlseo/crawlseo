@@ -33,8 +33,8 @@
 
 5. **Initialize the database**
    ```bash
-   npx prisma migrate dev --name init
-   # This creates the database schema and Prisma Client
+   npx prisma migrate dev
+   # This applies the migrations and generates Prisma Client
    ```
 
 6. **Start the development server**
@@ -51,24 +51,27 @@
 ## Project Structure
 
 ```
-src/
-├── app/                    # Next.js App Router pages
-│   ├── (auth)/             # Login pages
-│   ├── (dashboard)/        # Main app pages
-│   ├── api/                # API routes
-│   ├── layout.tsx          # Root layout
-│   └── page.tsx            # Home page
-├── components/
-│   ├── ui/                 # shadcn/ui components
-│   └── layout/             # Header, sidebar, footer
-├── lib/
-│   ├── db.ts               # Prisma Client
-│   ├── utils.ts            # Shared utilities
-│   ├── google/             # Google API clients
-│   ├── crawler/            # Site crawler
-│   └── alerts/             # Alert logic
-├── workers/                # Background jobs
-└── types/                  # TypeScript types
+app/                        # Next.js App Router
+├── (auth)/                 # Login page
+├── (dashboard)/            # Main app pages
+├── api/                    # API routes, /api/v1 included
+└── mcp/                    # The /mcp endpoint
+components/
+├── ui/                     # Shared components (docs/design/system.md)
+├── icons/                  # Icons
+├── layout/                 # Sidebar, mobile menu, user menu
+└── sites/, dashboard/, …   # Components of single pages
+lib/
+├── db.ts                   # Prisma Client
+├── google/, bing/          # Search Console, PageSpeed and Bing clients
+├── crawler/                # Site crawler
+├── jobs/                   # Job queue and schedule
+├── workers/                # What the jobs do
+└── alerts/                 # Alert logic
+worker/                     # The worker process
+extensions/                 # Where a fork plugs in its own code
+prisma/                     # Schema and migrations
+e2e/                        # Browser tests
 packages/
 └── mcp/                    # @crawlseo/mcp, the read-only MCP server (also behind /mcp)
 ```
@@ -139,9 +142,8 @@ Copy `.env.example` to `.env.local` and update:
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
 2. Create a new project
 3. Enable these APIs:
-   - Google Search Console API
-   - URL Inspection API
-   - PageSpeed Insights API
+   - Google Search Console API (URL inspection is part of it)
+   - PageSpeed Insights API, for Core Web Vitals
 4. Create OAuth 2.0 credentials (Web application):
    - Authorized JavaScript origins: `http://localhost:3000`
    - Authorized redirect URIs: `http://localhost:3000/api/auth/callback/google`
@@ -206,14 +208,18 @@ TEST_DATABASE_URL=postgresql://user:pass@localhost:5433/crawlseo_test npx vitest
 
 ## Docker for Production
 
-Build and run the full stack:
+Build the image and run the full stack from it:
 ```bash
-docker compose up --build
+docker build -t crawlseo:local .
+CRAWLSEO_IMAGE=crawlseo:local docker compose up -d
 ```
+
+`docker-compose.yml` names a published image and has no build step, so `docker compose up --build` alone starts the last release, not your code. Compose reads `.env`, not `.env.local`.
 
 This starts:
 - Next.js app on port 3000
-- PostgreSQL on port 5432
+- The worker, which runs crawls, syncs and the schedule
+- PostgreSQL on port 5432, on loopback only
 
 ## Troubleshooting
 

@@ -157,10 +157,10 @@ GSC syncs, crawls and Core Web Vitals checks run when you start them in the app,
 git clone https://github.com/crawlseo/crawlseo.git
 cd crawlseo
 cp .env.example .env.local
-# Add your Google OAuth credentials to .env.local
+# In .env.local set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and NEXTAUTH_SECRET
 docker compose up -d db
 npm install
-npx prisma migrate dev --name init
+npx prisma migrate dev
 npm run dev
 ```
 
@@ -273,10 +273,12 @@ The MCP talks only to your own instance, so it adds no outside service to [Your 
 git clone https://github.com/crawlseo/crawlseo.git
 cd crawlseo
 cp .env.example .env
-# Edit .env with your credentials
+# Edit .env, see below
 docker compose pull
 docker compose up -d
 ```
+
+Three values in `.env` have to be yours before the first start: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` ([how to get them](#quick-start)), and `NEXTAUTH_SECRET`, made with `openssl rand -hex 32`. The app also starts with the placeholders, but nobody can sign in, and a secret anyone can read here protects nothing.
 
 Compose pulls the prebuilt `ghcr.io/crawlseo/crawlseo:latest` image, so deployment
 credentials are only needed at runtime. Images support `linux/amd64` and
@@ -309,6 +311,27 @@ To build locally instead, build the same image name before starting Compose:
 ```bash
 docker build -t crawlseo:local .
 CRAWLSEO_IMAGE=crawlseo:local docker compose up -d
+```
+
+### Upgrade
+
+Make a backup, then pull the new image and start it. Run this in the folder with `docker-compose.yml`:
+
+```bash
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > crawlseo-backup.sql
+docker compose pull
+docker compose up -d
+```
+
+The app runs the new migrations when it starts and is away for a few seconds; the worker follows when the app is healthy. Settings, keys and history stay. If you pinned a version with `CRAWLSEO_IMAGE` in `.env`, change it there first. What a release changes is in the [CHANGELOG](CHANGELOG.md).
+
+To go back, set `CRAWLSEO_IMAGE` to the version you had and restore the backup. An older version can fail on data a newer one has written.
+
+```bash
+docker compose stop app worker
+docker compose exec -T db sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose exec -T db sh -c 'psql -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < crawlseo-backup.sql
+docker compose up -d
 ```
 
 ### Run on a server
@@ -354,6 +377,9 @@ npx prisma migrate deploy
 npm run build
 npm start
 ```
+
+`npm start` prints a warning about `output: standalone`; that setting is for the
+Docker image, and the app runs normally.
 
 `npm start` runs jobs in the app process (`WORKER_MODE=inline`, the default).
 To run them in a separate process instead, set `WORKER_MODE=off` for the app
