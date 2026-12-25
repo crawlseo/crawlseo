@@ -82,7 +82,8 @@ packages/
 - `npm run build` - Build for production
 - `npm run start` - Start production server
 - `npm run lint` - Run ESLint
-- `npm run worker` - Run the worker process from source (set `DATABASE_URL`)
+- `npm run worker` - Run the worker process from source (reads `.env.local`; set `WORKER_MODE=worker`)
+- `npm run seed:demo` - Add a sample site with data to the first user (sign in once before); `npm run seed:demo:clean` removes it
 - `npm run build:worker` - Bundle the worker to `dist/worker.cjs` (the Docker image runs it as `worker.cjs`)
 - `npm run mcp` - Run the MCP server from source over stdio (set `CRAWLSEO_URL` and `CRAWLSEO_API_KEY`)
 
@@ -254,7 +255,7 @@ kill -9 <PID>
 - Crawls, vitals checks, GSC and Bing syncs and alert evaluation run as jobs in a Postgres queue (`lib/jobs`, `Job` model)
 - Job types are registered in `lib/jobs/handlers.ts`: each declares its class (LONG or SHORT), attempts and permanent errors
 - `WORKER_MODE=inline` (the default) runs the queue in the app process; `npm run dev` does that too
-- The worker process: `WORKER_MODE=worker npm run worker` (with `DATABASE_URL` set), and `WORKER_MODE=off` for the app
+- The worker process: `WORKER_MODE=worker npm run worker`, and `WORKER_MODE=off` for the app
 - The scheduler (`lib/jobs/scheduler.ts`) runs in whichever process runs the queue, at most one pass per 10 minutes across processes
 
 ### Extending a fork

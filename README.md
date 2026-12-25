@@ -382,9 +382,9 @@ npm start
 Docker image, and the app runs normally.
 
 `npm start` runs jobs in the app process (`WORKER_MODE=inline`, the default).
-To run them in a separate process instead, set `WORKER_MODE=off` for the app
-and run `npm run build:worker` once, then `WORKER_MODE=worker node dist/worker.cjs`
-next to it.
+To run them in a separate process instead, set `WORKER_MODE=off` for the app,
+run `npm run build:worker` once, and next to the app
+`WORKER_MODE=worker node --env-file=.env.local dist/worker.cjs`.
 
 ### Background jobs
 

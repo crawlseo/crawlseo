@@ -26,9 +26,9 @@
     "start": "next start",
     "lint": "eslint",
     "mcp": "npx tsx packages/mcp/src/cli.ts",
-    "worker": "npx tsx worker/main.ts",
-    "seed:demo": "npx tsx scripts/seed-demo.ts",
-    "seed:demo:clean": "npx tsx scripts/seed-demo.ts --clean",
+    "worker": "npx tsx --env-file-if-exists=.env.local worker/main.ts",
+    "seed:demo": "npx tsx --env-file-if-exists=.env.local scripts/seed-demo.ts",
+    "seed:demo:clean": "npx tsx --env-file-if-exists=.env.local scripts/seed-demo.ts --clean",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"

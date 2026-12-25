@@ -88,6 +88,11 @@ the 70 of the low crawl health alert.
   Dropped out, Unknown, Not checked), a Last crawl column and a status filter.
   Read through `GET /api/v1/sites/{siteId}/index-status` and the MCP tool
   `get_index_status`. `SCHEDULE_INDEX_STATUS_HOURS=0` turns it off.
+- **A crawlseo skill for Claude, Cursor and ChatGPT.** A text file,
+  `skills/crawlseo/SKILL.md`, that makes your own assistant check whether AI
+  search bots can read a site, write the questions its buyers ask, and sort
+  the answers you collect by hand. It needs no crawlseo install and sends
+  nothing to crawlseo.
 
 ### Fixed
 
@@ -129,8 +134,9 @@ the 70 of the low crawl health alert.
 - **A fresh install from source works as the README says.** The Prisma CLI did
   not read `.env.local`, so `npx prisma migrate dev` and `migrate deploy`
   stopped at "Environment variable not found: DATABASE_URL". It now reads
-  `.env.local`, then `.env`, as the app does. Docker installs were not
-  affected.
+  `.env.local`, then `.env`, as the app does. `npm run worker` and
+  `npm run seed:demo` read `.env.local` too, and the README command for a
+  separate worker names it. Docker installs were not affected.
 - **Alerts.** The traffic drop alert also fires when clicks fall to zero, and
   traffic and position alerts wait until there is a previous period to compare
   with. "Evaluate now" reports what fired (#125).

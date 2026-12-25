@@ -23,7 +23,11 @@ describe("prisma.config.ts", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const url = async () => (await import("../prisma.config")).default.datasource?.url;
+  // schema.prisma takes the address from the environment.
+  const url = async () => {
+    await import("../prisma.config");
+    return process.env.DATABASE_URL;
+  };
   const write = (file: string, value: string) => writeFileSync(join(dir, file), `DATABASE_URL=${value}\n`);
 
   it("reads .env.local", async () => {
