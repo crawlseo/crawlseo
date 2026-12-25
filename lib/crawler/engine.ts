@@ -9,7 +9,7 @@ import { REMEDIATION } from "./remediation";
 import { countVisibleIssues } from "./issue-filter";
 import { noindexSources } from "./noindex";
 import { captureHeaderLines } from "./raw-headers";
-import { decodeEntities, parseAttrs, tagsNamed } from "./html-tags";
+import { decodeEntities, elementsNamed, parseAttrs, tagsNamed, withoutElements, withoutTags } from "./html-tags";
 import { hasSiteIdentity, parseStructuredData, type StructuredData } from "./structured-data";
 import {
   checkOgImages,
@@ -48,6 +48,12 @@ const FETCH_TIMEOUT_MS = 12_000;
 const PROGRESS_EVERY_MS = 5_000;
 const MAX_REDIRECTS = 5;
 const MAX_RESPONSE_BYTES = 10 * 1024 * 1024; // 10 MB
+/** What the sitemap protocol allows in one file; the rest of a longer one is not read. */
+const MAX_TEXT_BYTES = 50 * 1024 * 1024;
+/** Links kept per crawl. */
+const MAX_STORED_LINKS = 10_000;
+/** Addresses listed on each page of a group that shares a title or a description. */
+const MAX_LISTED_COPIES = 50;
 // A crawl stops after this many minutes (CRAWL_MAX_MINUTES overrides it).
 // Mostly reached on sites that set a Crawl-delay.
 const DEFAULT_CRAWL_MAX_MINUTES = 30;
@@ -329,11 +335,6 @@ export async function assertPublicDomain(domain: string): Promise<void> {
 /*  HTML parsing helpers                                              */
 /* ------------------------------------------------------------------ */
 
-function extractTag(html: string, re: RegExp): string | null {
-  const m = html.match(re);
-  return m?.[1]?.trim() || null;
-}
-
 /**
  * Value of `attrName` on the first `<tag>` whose `name` attribute is `value`.
  * Keeps scanning when a matching tag has no `attrName`, so an empty
@@ -356,13 +357,8 @@ function tagAttr(
 }
 
 function stripTags(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const visible = ["script", "style", "noscript"].reduce(withoutElements, html);
+  return withoutTags(visible).replace(/\s+/g, " ").trim();
 }
 
 function hashText(text: string): string {
@@ -383,16 +379,14 @@ export function parseHtml(
   seedUrl: string,
   xRobotsTagLines: string[] = []
 ): PageSnapshot {
-  const titleRaw = extractTag(html, /<title[^>]*>([\s\S]*?)<\/title>/i);
+  const titleRaw = elementsNamed(html, "title")[0]?.inner.trim();
   const title = titleRaw
     ? decodeEntities(titleRaw.replace(/\s+/g, " ").trim())
     : null;
 
   const description = tagAttr(html, "meta", "name", "description", "content");
 
-  const h1s = [...html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/gi)].map((m) =>
-    decodeEntities(stripTags(m[1])).slice(0, 200)
-  );
+  const h1s = elementsNamed(html, "h1").map((h1) => decodeEntities(stripTags(h1.inner)).slice(0, 200));
 
   const canonical = tagAttr(html, "link", "rel", "canonical", "href");
 
@@ -439,12 +433,7 @@ export function parseHtml(
   const externalOutlinks: string[] = [];
   const links: LinkInfo[] = [];
 
-  const anchorMatches = [
-    ...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi),
-  ];
-  for (const m of anchorMatches) {
-    const attrs = m[1];
-    const anchorContent = m[2];
+  for (const { attrs, inner: anchorContent } of elementsNamed(html, "a")) {
     const tagAttrs = parseAttrs(attrs);
     const href = tagAttrs.get("href");
     if (!href || href.startsWith("#")) continue;
@@ -497,7 +486,8 @@ export function parseHtml(
   if (canonical) contentScore += 5;
   contentScore = Math.max(0, Math.min(100, contentScore));
 
-  return {
+  // A copy: a string cut out of the page keeps the whole page in memory, and a crawl holds every snapshot.
+  return structuredClone<PageSnapshot>({
     url,
     statusCode,
     redirectUrl,
@@ -523,7 +513,7 @@ export function parseHtml(
     xRobotsTag: xRobotsTagLines.length ? xRobotsTagLines.join("\n") : null,
     structuredData,
     socialTags,
-  };
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -721,7 +711,7 @@ async function readText(url: string, hooks: HopHooks): Promise<string | null> {
   const r = await fetchPublic(url, { "User-Agent": USER_AGENT }, hooks);
   try {
     if (!r.res.ok) return null;
-    return await r.res.text();
+    return new TextDecoder("utf-8").decode(await readBodyCapped(r.res, MAX_TEXT_BYTES, true));
   } finally {
     r.done();
   }
@@ -777,7 +767,8 @@ async function fetchRobotsTxt(origin: string, signal?: AbortSignal): Promise<Rob
 }
 
 function parseSitemapLocs(xml: string): string[] {
-  return [...xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)].map((m) => m[1].trim());
+  const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/gi)].map((m) => m[1].trim()).filter(Boolean);
+  return structuredClone(locs); // a copy, so the file itself is not kept
 }
 
 const XML_ENTITIES: Record<string, string> = { amp: "&", apos: "'", quot: '"', lt: "<", gt: ">" };
@@ -791,8 +782,8 @@ function decodeXmlEntities(loc: string): string {
   });
 }
 
-/** Not push(...items): a sitemap is untrusted, and a very long spread overflows the call stack. */
-function appendAll(target: string[], items: string[]): void {
+/** Not push(...items): a page or a sitemap is untrusted, and a very long spread overflows the call stack. */
+function appendAll<T>(target: T[], items: T[]): void {
   for (const item of items) target.push(item);
 }
 
@@ -1610,7 +1601,9 @@ async function executeCrawl(
       }
 
       pages.push(page);
-      allLinks.push(...page.links);
+      // Stored up to the cap and not needed on the page any more: the checks below read its internalOutlinks.
+      appendAll(allLinks, page.links.slice(0, MAX_STORED_LINKS - allLinks.length));
+      page.links = [];
       issues.push(...issuesFromPage(page, origin, { isHome: url === seedUrl || isHomePage(page.url) }));
 
       // Enqueue discovered internal links
@@ -1685,7 +1678,7 @@ async function executeCrawl(
           message: `Duplicate title shared by ${urls.length} pages`,
           details: {
             title,
-            urls,
+            urls: urls.slice(0, MAX_LISTED_COPIES),
             howToFix: REMEDIATION.DUPLICATE_TITLE?.howToFix,
           },
         });
@@ -1702,7 +1695,7 @@ async function executeCrawl(
           message: `Duplicate meta description on ${urls.length} pages`,
           details: {
             description,
-            urls,
+            urls: urls.slice(0, MAX_LISTED_COPIES),
             howToFix: REMEDIATION.DUPLICATE_DESCRIPTION?.howToFix,
           },
         });
@@ -1810,10 +1803,8 @@ async function executeCrawl(
   /* ---- Persist AuditLink records ---- */
   if (allLinks.length > 0) {
     const LINK_BATCH = 200;
-    // Cap total links to avoid blowing up storage
-    const linksToStore = allLinks.slice(0, 10000);
-    for (let i = 0; i < linksToStore.length; i += LINK_BATCH) {
-      const chunk = linksToStore.slice(i, i + LINK_BATCH);
+    for (let i = 0; i < allLinks.length; i += LINK_BATCH) {
+      const chunk = allLinks.slice(i, i + LINK_BATCH);
       await recordProgress(pages.length);
       await db.auditLink.createMany({
         data: chunk.map((l) => ({

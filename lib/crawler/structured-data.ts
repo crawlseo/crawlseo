@@ -1,4 +1,4 @@
-import { parseAttrs } from "./html-tags";
+import { allTags, elementsNamed, parseAttrs } from "./html-tags";
 import { missingBasics, SITE_IDENTITY_TYPES } from "./schema-rules";
 
 /*
@@ -26,8 +26,6 @@ export type StructuredData = {
 const MAX_ERROR_LENGTH = 200;
 /** Entities nested deeper than this in @graph arrays are not read. */
 const MAX_DEPTH = 8;
-
-const SCRIPT_RE = /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>/gi;
 
 function isJsonLdScript(attrs: string): boolean {
   const type = parseAttrs(attrs).get("type");
@@ -80,7 +78,8 @@ function entitiesOf(value: unknown, depth = 0): Record<string, unknown>[] {
 function microdataTypes(html: string): string[] {
   const out: string[] = [];
   if (!/\bitemtype\b/i.test(html)) return out;
-  for (const tag of html.match(/<[a-z][a-z0-9-]*\b(?:[^>"']|"[^"]*"|'[^']*')*\bitemtype\s*=(?:[^>"']|"[^"]*"|'[^']*')*>/gi) ?? []) {
+  for (const tag of allTags(html)) {
+    if (!/itemtype/i.test(tag)) continue;
     const value = parseAttrs(tag).get("itemtype");
     // itemtype may list several URLs, separated by spaces.
     for (const url of value?.split(/\s+/) ?? []) {
@@ -98,10 +97,10 @@ export function parseStructuredData(html: string): StructuredData {
   const incomplete: IncompleteEntity[] = [];
   let blocks = 0;
 
-  for (const m of html.matchAll(SCRIPT_RE)) {
-    if (!isJsonLdScript(m[1])) continue;
+  for (const script of elementsNamed(html, "script", { quoted: true })) {
+    if (!isJsonLdScript(script.attrs)) continue;
     blocks++;
-    const text = blockText(m[2]);
+    const text = blockText(script.inner);
     if (text === "") {
       errors.push({ block: blocks, message: "The block is empty" });
       continue;
