@@ -97,6 +97,11 @@ Notable changes per release. Releases before 0.3.3 are described on the
   Migration `20261214000000_gsc_totals_coverage` is additive. The first sync
   after the upgrade backfills 184 days of totals and 56 days of detail;
   until then the cards show the old sums with a "Partial data" note.
+- **Every sitemap in robots.txt is read (#134).** The crawler stopped at the
+  first sitemap with URLs, so pages listed only in another one were reported
+  as "Crawled page not listed in sitemap" and not crawled unless a page linked
+  to them. `/sitemap.xml` and `/sitemap_index.xml` are now tried only when the
+  sitemaps robots.txt names give no URL. At most 20 named sitemaps are read.
 
 ## 0.4.0 (2026-12-08)
 
