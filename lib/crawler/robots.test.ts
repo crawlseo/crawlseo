@@ -825,6 +825,24 @@ describe("sitemaps and robots.txt", () => {
     expect(fetched("https://example.com/blog/a")).toBe(true);
   });
 
+  it("reads the first 20 sitemaps robots.txt names and no more", async () => {
+    const named = [
+      ...Array.from({ length: 21 }, (_, i) => `https://example.com/maps/${i + 1}.xml`),
+      "https://example.com/sitemap.xml",
+    ];
+    routes = {
+      "https://example.com/robots.txt": text(
+        `User-agent: *\nAllow: /\n${named.map((u) => `Sitemap: ${u}\n`).join("")}`
+      ),
+      "https://example.com/": page("Home"),
+    };
+    for (const u of named) routes[u] = xml(["https://example.com/"]);
+
+    await crawl();
+
+    expect(named.filter(fetched)).toEqual(named.slice(0, 20));
+  });
+
   it("does not guess the default locations when a sitemap robots.txt names has URLs", async () => {
     routes = {
       "https://example.com/robots.txt": text("User-agent: *\nAllow: /\nSitemap: https://example.com/pages.xml\n"),

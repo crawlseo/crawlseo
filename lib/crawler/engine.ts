@@ -796,6 +796,9 @@ function appendAll(target: string[], items: string[]): void {
   for (const item of items) target.push(item);
 }
 
+/** Most Sitemap: lines read per site: robots.txt is untrusted and can name thousands. */
+const MAX_NAMED_SITEMAPS = 20;
+
 /** Most sitemap URLs kept per site for the index status check. */
 const MAX_KEPT_SITEMAP_URLS = 10_000;
 
@@ -1368,8 +1371,9 @@ async function executeCrawl(
   let sitemapRead = false;
   // Sitemap: lines are free text; a malformed one is ignored, not fatal. One
   // that names a default location is checked (and counted) once.
+  const namedSitemaps = seedRobots.sitemaps.filter(isHttpUrl).slice(0, MAX_NAMED_SITEMAPS);
   const sitemapCandidates = [
-    ...seedRobots.sitemaps.filter(isHttpUrl),
+    ...namedSitemaps,
     `${origin}/sitemap.xml`,
     `${origin}/sitemap_index.xml`,
   ];
@@ -1408,9 +1412,9 @@ async function executeCrawl(
 
   for (const smUrl of sitemapCandidates) {
     signal?.throwIfAborted();
-    // Every sitemap robots.txt names is read. The default locations are a
-    // guess, for when those gave no URL.
-    if (sitemapUrls.length && !seedRobots.sitemaps.includes(smUrl)) break;
+    // Every sitemap robots.txt names is read, up to the limit. The default
+    // locations are a guess, for when those gave no URL.
+    if (sitemapUrls.length && !namedSitemaps.includes(smUrl)) break;
     const xml = await sitemapText(smUrl);
     if (!xml) continue;
     if (xml.includes("<sitemapindex")) {

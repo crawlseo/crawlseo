@@ -101,7 +101,7 @@ Notable changes per release. Releases before 0.3.3 are described on the
   first sitemap with URLs, so pages listed only in another one were reported
   as "Crawled page not listed in sitemap" and not crawled unless a page linked
   to them. `/sitemap.xml` and `/sitemap_index.xml` are now tried only when the
-  sitemaps robots.txt names give no URL.
+  sitemaps robots.txt names give no URL. At most 20 named sitemaps are read.
 
 ## 0.4.0 (2026-12-08)
 
